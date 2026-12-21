@@ -102,7 +102,7 @@ footer p{margin:0 0 6px}
 #dl .p{outline:1px solid var(--poc);border-radius:3px}
 #dl .d{text-align:right}
 </style>
-<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v5</small></h2><div id="dh"></div><div id="dl"></div></section>
+<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v6</small></h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
@@ -110,7 +110,7 @@ footer p{margin:0 0 6px}
 <footer>
   <p>Le panneau « Footprint de la bougie » montre en grand la bougie en cours, ou celle que tu touches : ventes à gauche, achats à droite, delta à droite. Ligne jaune = POC.</p>
   <p>Footprint : à gauche les ventes agressives, à droite les achats agressifs. Chiffres en gras = déséquilibre diagonal ×3. Cadre jaune = POC de la bougie. Profil de volume à droite (jaune = POC, plus clair = value area 70 %).</p>
-  <p>Le footprint est enregistré sur ton téléphone (400 bougies par paire et unité de temps) et rechargé à la réouverture. Les moments où la page était fermée n'ont que le volume et le delta, sans le détail par prix. Bulles = gros ordres. Glisse le graphique pour remonter, touche une bougie pour voir ses chiffres.</p>
+  <p>Le footprint est enregistré sur ton téléphone (400 bougies par paire et unité de temps) et rechargé à la réouverture. Les moments où la page était fermée n'ont que le volume et le delta, sans le détail par prix. Bulles (ou petits traits au bord des bougies en footprint) = gros ordres. Glisse le graphique pour remonter, touche une bougie pour voir ses chiffres.</p>
   <p>Données publiques des exchanges. Outil d'étude, pas un conseil financier.</p>
   <p><button id="clr">Effacer le footprint enregistré</button></p>
 </footer>
@@ -377,11 +377,13 @@ function drawMain(){
       g.beginPath();g.moveTo(Math.round(xc)+.5,y(b.h));g.lineTo(Math.round(xc)+.5,y(b.l));g.stroke();
       const bw=Math.max(1,cw*.6);g.fillRect(xc-bw/2,Math.min(y(b.o),y(b.c)),bw,Math.max(1,Math.abs(y(b.o)-y(b.c))));
     }
+    const fpTxt=b.lv&&b.lv.size&&rh>=11&&cw>=60;
+    if(fpTxt){b.bg.forEach(t=>{const w=clamp(Math.sqrt(t.p*t.q/S.big)*4,4,10);g.fillStyle=t.buy?UP:DN;g.fillRect(xl+cw-w-1,y(t.p)-1.5,w,3)});return}
     b.bg.forEach(t=>{
-      const r=clamp(Math.sqrt(t.p*t.q/S.big)*5,4,Math.max(5,cw*.45)),bx=xl+clamp((t.t-b.t)/tf,0,1)*cw;
+      const r=clamp(Math.sqrt(t.p*t.q/S.big)*3,3,Math.max(4,cw*.3)),bx=xl+clamp((t.t-b.t)/tf,0,1)*cw;
       g.beginPath();g.arc(bx,y(t.p),r,0,Math.PI*2);
-      g.fillStyle=t.buy?'rgba(31,191,117,.3)':'rgba(240,70,79,.3)';g.fill();
-      g.strokeStyle=t.buy?UP:DN;g.lineWidth=1.5;g.stroke();
+      g.fillStyle=t.buy?'rgba(31,191,117,.15)':'rgba(240,70,79,.15)';g.fill();
+      g.strokeStyle=t.buy?UP:DN;g.lineWidth=1;g.stroke();
     });
   });
 
