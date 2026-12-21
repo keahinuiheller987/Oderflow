@@ -102,7 +102,7 @@ footer p{margin:0 0 6px}
 #dl .p{outline:1px solid var(--poc);border-radius:3px}
 #dl .d{text-align:right}
 </style>
-<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v8</small></h2><div id="dh"></div><div id="dl"></div></section>
+<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v9</small></h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
@@ -378,8 +378,9 @@ function drawMain(){
       const bw=Math.max(1,cw*.6);g.fillRect(xc-bw/2,Math.min(y(b.o),y(b.c)),bw,Math.max(1,Math.abs(y(b.o)-y(b.c))));
     }
     const fpTxt=b.lv&&b.lv.size;
-    if(fpTxt){b.bg.forEach(t=>{const w=clamp(Math.sqrt(t.p*t.q/S.big)*4,4,10);g.fillStyle=t.buy?UP:DN;g.fillRect(xl+cw-w-1,y(t.p)-1.5,w,3)});return}
-    b.bg.forEach(t=>{
+    const bgs=b.bg.filter(t=>t.p*t.q>=S.big);
+    if(fpTxt){bgs.forEach(t=>{const w=clamp(Math.sqrt(t.p*t.q/S.big)*4,4,10);g.fillStyle=t.buy?UP:DN;g.fillRect(xl+cw-w-1,y(t.p)-1.5,w,3)});return}
+    bgs.forEach(t=>{
       const r=clamp(Math.sqrt(t.p*t.q/S.big)*3,3,Math.max(4,cw*.3)),bx=xl+clamp((t.t-b.t)/tf,0,1)*cw;
       g.beginPath();g.arc(bx,y(t.p),r,0,Math.PI*2);
       g.fillStyle=t.buy?'rgba(31,191,117,.15)':'rgba(240,70,79,.15)';g.fill();
@@ -448,7 +449,8 @@ function renderDet(){
 function renderBigs(){
   const el=$('bl');
   if(!bigs.length){el.innerHTML='<p class="empty">En attente du premier gros ordre…</p>';return}
-  el.innerHTML=bigs.slice(0,40).map(t=>`<div class="${t.buy?'b':'s'}"><span>${hms(t.t)}</span><em>${t.buy?'Achat':'Vente'}</em><span>${fq(t.q)}</span><span>${fp(t.p)}</span><span>${fusd(t.p*t.q)}</span></div>`).join('');
+  const L2=bigs.filter(t=>t.p*t.q>=S.big);if(!L2.length){el.innerHTML='<p class="empty">En attente du premier gros ordre…</p>';return}
+  el.innerHTML=L2.slice(0,40).map(t=>`<div class="${t.buy?'b':'s'}"><span>${hms(t.t)}</span><em>${t.buy?'Achat':'Vente'}</em><span>${fq(t.q)}</span><span>${fp(t.p)}</span><span>${fusd(t.p*t.q)}</span></div>`).join('');
 }
 
 function loop(){
@@ -466,7 +468,7 @@ function syncUI(){
 $('ex').onchange=e=>{S.ex=e.target.value;save();start()};
 $('sym').onchange=e=>{S.sym=e.target.value;save();start()};
 $('tf').onchange=e=>{S.tf=e.target.value;save();start()};
-$('big').onchange=e=>{S.big=+e.target.value;save()};
+$('big').onchange=e=>{S.big=+e.target.value;save();bigDirty=dirty=true};
 const stepTo=d=>{const i=clamp(MULTS.indexOf(S.mult)+d,0,MULTS.length-1);S.mult=MULTS[i<0?3:i];save();dirty=true};
 $('sm').onclick=()=>stepTo(-1);$('sp').onclick=()=>stepTo(1);
 $('zm').onclick=()=>{S.zoom=clamp(Math.round(S.zoom/1.3),6,240);save();dirty=true};
@@ -485,7 +487,7 @@ mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',()=
 new ResizeObserver(()=>{dirty=true}).observe(mc);
 setInterval(saveNow,5000);
 /* mise à jour automatique : recharge la page quand une nouvelle version est en ligne */
-const VER='v8';
+const VER='v9';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(v\d+)'/);if(m&&m[1]!==VER){saveNow();location.replace(location.pathname+'?v='+m[1].slice(1))}}catch(e){}},120000);
 /* relance si le flux se fige (page mise en arrière-plan, réseau coupé) */
 const stale=()=>curKey&&Date.now()-lastMsg>30000;
