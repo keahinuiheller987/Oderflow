@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Journal OF">
+<meta name="theme-color" content="#0b0f14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Journal des scénarios</title>
+<style>
+:root{--bg:#0b0f14;--pan:#121821;--line:#1f2733;--ink:#e6edf3;--mut:#8b98a8;--up:#1fbf75;--dn:#f0464f;--acc:#4aa3ff;--poc:#f5c542}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+body{padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{position:sticky;top:0;z-index:2;background:var(--pan);border-bottom:1px solid var(--line);padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+h1{font-size:18px;margin:0;flex:1}
+select,input,button{font:inherit;font-size:16px;color:var(--ink);background:#1a222d;border:1px solid var(--line);border-radius:8px;height:40px;padding:0 8px}
+input{width:76px}
+button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+label{color:var(--mut);font-size:13px;display:flex;align-items:center;gap:4px}
+#st{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
+#dot{width:9px;height:9px;border-radius:50%;background:#666}#dot.ok{background:var(--up)}#dot.wait{background:var(--poc)}
+#cfgrow{margin-top:8px}#cfgrow.hide{display:none}
+main{padding:10px;max-width:1100px;margin:0 auto}
+h2{font-size:16px;margin:18px 0 8px}
+.mut{color:var(--mut);font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <h1>Journal des scénarios</h1>
+    <div id="st"><i id="dot"></i><span id="stt">…</span></div>
+    <button id="cfg">Réglages ▾</button>
+  </div>
+  <div class="row hide" id="cfgrow">
+    <select id="ex" aria-label="Exchange"><option value="binancef">Binance Futures</option><option value="binance">Binance Spot</option></select>
+    <select id="sym" aria-label="Paire"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option></select>
+    <select id="tf" aria-label="Unité de temps"><option value="1m">1 min</option><option value="5m">5 min</option></select>
+    <label>Pas <select id="mult"><option>1</option><option>2</option><option>5</option><option>10</option><option>20</option><option>50</option></select></label>
+    <label>Cible <input id="tgt" type="number" inputmode="decimal" step="any"></label>
+    <label>Stop <input id="stp" type="number" inputmode="decimal" step="any"></label>
+  </div>
+</header>
+
+<style>
+#now{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border-radius:12px;overflow:hidden}
+#now div{background:var(--pan);padding:8px 10px}
+#now b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+#now small{color:var(--mut);font-size:12px}
+</style>
+<main>
+<section id="now">
+  <div><small>Prix</small><b id="nPx">–</b></div>
+  <div><small>Tests en cours</small><b id="nPend">0</b></div>
+  <div><small>Zones surveillées</small><b id="nZones">0</b></div>
+</section>
+
+<style>
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.card{background:var(--pan);border-radius:12px;padding:12px 14px}
+.card h3{margin:0;font-size:15px}
+.card p{margin:2px 0 10px;color:var(--mut);font-size:13px}
+.big{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#1f2733;margin:8px 0 6px}
+.bar i{display:block;height:100%}
+.counts{display:flex;gap:12px;font-size:14px;font-variant-numeric:tabular-nums;flex-wrap:wrap}
+.ok{color:var(--up)}.ko{color:var(--dn)}.ex{color:var(--mut)}
+</style>
+<h2>Taux de réussite</h2>
+<p class="mut" id="scope"></p>
+<section id="cards"></section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:500;font-size:13px}
+td.n{text-align:right}th.n{text-align:right}
+.scroll{overflow-x:auto}
+</style>
+<h2>Par type de zone</h2>
+<div class="scroll"><table id="zt"></table></div>
+
+<h2>Zones près du prix</h2>
+<div class="scroll"><table id="zn"></table></div>
+
+<style>
+#log{display:grid;gap:4px}
+.it{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--pan);border-radius:8px;padding:8px 10px;border-left:3px solid var(--line)}
+.it.ok{border-left-color:var(--up)}.it.ko{border-left-color:var(--dn)}.it.ex{border-left-color:#555}.it.pend{border-left-color:var(--poc)}
+.it .t{color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+.it .w{font-size:14px}.it .w small{display:block;color:var(--mut);font-size:12px}
+.chip{font-size:13px;font-weight:600;padding:3px 8px;border-radius:12px;background:#1f2733;white-space:nowrap}
+.chip.ok{background:rgba(31,191,117,.18)}.chip.ko{background:rgba(240,70,79,.18)}.chip.pend{background:rgba(245,197,66,.18);color:var(--poc)}
+footer{color:var(--mut);font-size:13px;margin:20px 0 30px;max-width:70ch}
+footer p{margin:0 0 8px}
+#acts{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+</style>
+<h2>Journal</h2>
+<section id="log"><p class="mut">En attente du premier test…</p></section>
+
+<div id="acts"><button id="csv">Copier le journal (CSV)</button><button id="clr">Effacer le journal</button><span class="mut" id="msg"></span></div>
+
+<footer>
+  <p><b>Rebond sur absorption</b> : sur une zone HVN ou un POC nu, une grosse vente (ou un gros achat) agressive est encaissée et la bougie clôture dans l'autre sens. Validé si le prix avance de la cible avant de toucher le stop, placé derrière le niveau d'absorption.</p>
+  <p><b>Retest de zone</b> : le prix s'éloigne d'une zone (déséquilibres empilés, POC nu ou HVN), puis revient la toucher. Validé si la zone tient et que le prix repart de la cible. Raté si le prix traverse la zone de plus que le stop.</p>
+  <p><b>Cassure</b> : une bougie traverse une zone avec un delta fort (1,5 fois la moyenne des 20 dernières) dans le sens de la cassure. Validé si le prix continue de la cible. Raté s'il revient de l'autre côté de la zone.</p>
+  <p>Un test qui n'a touché ni la cible ni le stop au bout de 30 bougies est noté « expiré » et ne compte pas dans le taux. Le journal est gardé sur cet appareil. Au démarrage, l'appli rejoue les dernières minutes de transactions pour retrouver les tests récents. Outil d'étude, pas un conseil financier.</p>
+</footer>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const UP='#1fbf75',DN='#f0464f',IMB=3,EXPIRE=30;
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const S=Object.assign({ex:'binancef',sym:'BTCUSDT',tf:'1m',mult:5,tgt:{},stp:{},col:true},load('ofj-set',{}));
+const save=()=>store('ofj-set',S);
+let J=load('ofj-log',[]);
+const TF={'1m':60e3,'5m':300e3};
+const EX={
+  binancef:{rest:'https://fapi.binance.com/fapi/v1/aggTrades',ws:s=>`wss://fstream.binance.com/market/ws/${s.toLowerCase()}@aggTrade`},
+  binance:{rest:'https://api.binance.com/api/v3/aggTrades',ws:s=>`wss://stream.binance.com:9443/ws/${s.toLowerCase()}@aggTrade`}
+};
+const SC={S1:'Rebond sur absorption',S2:'Retest de zone',S3:'Cassure'};
+const ZN={si:'Déséquilibres',np:'POC nu',hvn:'HVN'};
+const MULTS=[1,2,5,10,20,50,100];
+
+/* ---------- formats ---------- */
+const decs=v=>{const s=String(+v.toPrecision(6));const i=s.indexOf('.');return i<0?0:s.length-i-1};
+const fp=p=>E.base?p.toFixed(Math.max(0,decs(E.base*S.mult))):String(p);
+const hm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nice2=v=>+v.toPrecision(2);
+
+/* ---------- moteur ---------- */
+let E,gen=0,ws=null,pollT=null,watchT=null,lastMsg=Date.now(),dirty=true;
+function reset(){E={bars:[],prof:new Map(),zones:[],pend:[],base:0,lastId:0,lastP:0,n:0,dAbs:[]};dirty=true}
+const step=()=>E.base*S.mult;
+const TG=()=>S.tgt[S.sym]??(E.lastP?nice2(E.lastP*0.00045):0);
+const SP=()=>S.stp[S.sym]??(E.lastP?nice2(E.lastP*0.00033):0);
+
+function agg(lv){const o=new Map();lv.forEach((c,k)=>{const l=Math.round(k/S.mult);let a=o.get(l);if(!a)o.set(l,a=[0,0]);a[0]+=c[0];a[1]+=c[1]});return o}
+function feats(b){
+  const st=step(),ag=agg(b.lv),ls=[...ag.keys()].sort((a,c)=>a-c);
+  let mx=0,poc=null,tot=0;ag.forEach((c,l)=>{const t=c[0]+c[1];tot+=t;if(t>mx){mx=t;poc=l}});
+  const mean=tot/Math.max(1,ag.size),zs=[];
+  for(const side of [1,0]){let run=[];const flush=()=>{if(run.length>=3)zs.push({side,lo:run[0],hi:run[run.length-1]});run=[]};
+    for(const l of ls){const c=ag.get(l);let ok;
+      if(side===1){const d=ag.get(l-1),o=d?d[0]:0;ok=c[1]>=mean*0.3&&(o>0?c[1]>=IMB*o:c[1]>=mean*0.6&&l>ls[0])}
+      else{const u=ag.get(l+1),o=u?u[1]:0;ok=c[0]>=mean*0.3&&(o>0?c[0]>=IMB*o:c[0]>=mean*0.6&&l<ls[ls.length-1])}
+      if(ok){if(run.length&&run[run.length-1]!==l-1)flush();run.push(l)}else flush()}
+    flush()}
+  const ab=[],lowL=Math.round(b.l/st),hiL=Math.round(b.h/st),rng=hiL-lowL,cl=(b.c-b.l)/Math.max(1e-9,b.h-b.l);
+  if(rng>=3){let bb=null,bs=null;
+    for(const l of ls){const c=ag.get(l),pos=(l-lowL)/rng;
+      if(pos<=0.35&&c[0]>=2.5*mean&&c[0]>=1.5*c[1]&&(!bb||c[0]>bb.v))bb={l,v:c[0],side:1};
+      if(pos>=0.65&&c[1]>=2.5*mean&&c[1]>=1.5*c[0]&&(!bs||c[1]>bs.v))bs={l,v:c[1],side:0}}
+    if(bb&&cl>=0.5)ab.push(bb);if(bs&&cl<=0.5)ab.push(bs)}
+  return {poc,zs,ab};
+}
+function addZone(z){
+  if(E.zones.some(o=>!o.dead&&o.kind===z.kind&&o.lo<=z.hi&&o.hi>=z.lo))return;
+  const p=E.lastP;z.left=!(p>=z.lo-step()&&p<=z.hi+step());z.from=p>z.hi?1:0;z.tested=false;z.dead=false;
+  E.zones.push(z);if(E.zones.length>200)E.zones.splice(0,E.zones.length-200);
+}
+function hvnRefresh(t){
+  const st=step(),pa=new Map();E.prof.forEach((v,k)=>{const l=Math.round(k/S.mult);pa.set(l,(pa.get(l)||0)+v)});
+  const lv=[...pa.keys()].sort((a,b)=>a-b);if(lv.length<10)return;
+  const sm=l=>{let v=0;for(let d=-2;d<=2;d++)v+=pa.get(l+d)||0;return v};
+  const cand=lv.map(l=>({l,v:sm(l)})).sort((a,b)=>b.v-a.v),pk=[],sep=Math.max(4,Math.round(lv.length/12));
+  for(const c of cand){if(pk.length>=4||c.v<cand[0].v*0.5)break;if(pk.every(p=>Math.abs(p.l-c.l)>=sep))pk.push(c)}
+  pk.forEach(p=>addZone({kind:'hvn',lo:p.l*st-st,hi:p.l*st+st,t,str:Math.round(p.v/cand[0].v*100)}));
+}
+function idea(sc,z,side,entry,stop,t){
+  const id=[sc,z.kind,z.t,Math.round(entry/step()),side,S.sym,S.tf].join('|');
+  if(E.pend.some(i=>i.id===id)||J.some(i=>i.id===id))return;
+  E.pend.push({id,sc,kind:z.kind,side,entry,stop,tgt:TG(),t,sym:S.sym,tf:S.tf,n:E.n,st:'pend'});dirty=true;
+}
+function resolve(I,st,t){I.st=st;I.end=t;E.pend=E.pend.filter(x=>x!==I);J.unshift(I);if(J.length>3000)J.length=3000;store('ofj-log',J);dirty=true}
+
+function closeBar(b){
+  if(!b.lv.size)return;
+  E.n++;const st=step(),F=feats(b),d=b.buy-b.sell;
+  const avg=E.dAbs.length?E.dAbs.reduce((a,c)=>a+c,0)/E.dAbs.length:Infinity;
+  // Scénario 3 : cassure d'une zone existante avec un delta fort
+  for(const z of E.zones){if(z.dead||z.t>=b.t)continue;
+    const big=Math.abs(d)>=1.5*avg;
+    const up=b.o<=z.hi&&b.c>z.hi+st*.5&&d>0&&big,dn=b.o>=z.lo&&b.c<z.lo-st*.5&&d<0&&big;
+    if(up||dn){idea('S3',z,up?1:0,b.c,up?z.lo:z.hi,b.t);z.dead=true}}
+  // Scénario 1 : absorption sur une HVN ou un POC nu
+  F.ab.forEach(a=>{const p=a.l*st,z=E.zones.find(z=>!z.dead&&(z.kind==='hvn'||z.kind==='np')&&z.t<b.t&&p>=z.lo-st&&p<=z.hi+st);
+    if(z)idea('S1',z,a.side,b.c,a.side?p-SP():p+SP(),b.t)});
+  // nouvelles zones
+  F.zs.forEach(z=>addZone({kind:'si',side:z.side,lo:(z.lo-.5)*st,hi:(z.hi+.5)*st,t:b.t}));
+  if(F.poc!==null)addZone({kind:'np',lo:F.poc*st-st/2,hi:F.poc*st+st/2,t:b.t});
+  hvnRefresh(b.t);
+  E.dAbs.push(Math.abs(d));if(E.dAbs.length>20)E.dAbs.shift();
+  for(const I of [...E.pend])if(E.n-I.n>EXPIRE)resolve(I,'ex',b.t+TF[S.tf]);
+}
+function onPrice(t,p){
+  const st=step();
+  for(const z of E.zones){if(z.dead||z.tested)continue;
+    if(p>z.hi+st){z.from=1;z.left=true;continue}
+    if(p<z.lo-st){z.from=0;z.left=true;continue}
+    if(z.left&&p>=z.lo&&p<=z.hi){z.tested=true;
+      const side=z.kind==='si'&&z.side===z.from?z.side:z.from;
+      idea('S2',z,side,side?z.hi:z.lo,side?z.lo-SP():z.hi+SP(),t)}}
+  for(const I of [...E.pend]){
+    if(I.side){if(p>=I.entry+I.tgt)resolve(I,'ok',t);else if(p<=I.stop)resolve(I,'ko',t)}
+    else{if(p<=I.entry-I.tgt)resolve(I,'ok',t);else if(p>=I.stop)resolve(I,'ko',t)}}
+}
+function feed(t,p,q,buy){
+  if(!(p>0)||!(q>0))return;
+  if(!E.base)E.base=Math.pow(10,Math.floor(Math.log10(p))-4);
+  lastMsg=Date.now();
+  const tf=TF[S.tf],bt=Math.floor(t/tf)*tf;let b=E.bars[E.bars.length-1];
+  if(!b||bt>b.t){if(b)closeBar(b);b={t:bt,o:p,h:p,l:p,c:p,buy:0,sell:0,lv:new Map()};E.bars.push(b);if(E.bars.length>300)E.bars.shift()}
+  else if(bt<b.t)return;
+  b.h=Math.max(b.h,p);b.l=Math.min(b.l,p);b.c=p;if(buy)b.buy+=q;else b.sell+=q;
+  const k=Math.round(p/E.base);let c=b.lv.get(k);if(!c)b.lv.set(k,c=[0,0]);c[buy?1:0]+=q;
+  E.prof.set(k,(E.prof.get(k)||0)+q);
+  E.lastP=p;onPrice(t,p);dirty=true;
+}
+
+/* ---------- données ---------- */
+function status(t,c){$('stt').textContent=t;$('dot').className=c}
+async function start(){
+  const my=++gen;try{ws&&ws.close()}catch(e){}clearTimeout(pollT);clearTimeout(watchT);reset();
+  const R=EX[S.ex].rest+'?symbol='+S.sym,all=[];let from=null;const MAX=50;
+  for(let i=0;i<MAX;i++){
+    status('Historique '+Math.round(i/MAX*100)+' %','wait');
+    let j;try{j=await (await fetch(R+'&limit=1000'+(from!==null?'&fromId='+from:''))).json()}catch(e){break}
+    if(my!==gen)return;if(!Array.isArray(j)||!j.length)break;
+    all.push(j);if(j[0].a<=0||Date.now()-j[0].T>90*60e3)break;from=Math.max(0,j[0].a-1000);
+  }
+  const tr=all.flat().sort((x,y)=>x.a-y.a);let pa=-1;
+  for(const x of tr){if(x.a===pa)continue;pa=x.a;feed(+x.T,+x.p,+x.q,!x.m)}
+  if(tr.length)E.lastId=tr[tr.length-1].a;
+  if(my!==gen)return;connect(my);
+}
+function connect(my){
+  let s;try{s=new WebSocket(EX[S.ex].ws(S.sym))}catch(e){poll(my);return}
+  ws=s;let got=false;
+  s.onopen=()=>{if(my!==gen)return;status('Connecté…','wait');watchT=setTimeout(()=>{if(my===gen&&!got){try{s.onclose=null;s.close()}catch(e){}poll(my)}},8000)};
+  s.onmessage=e=>{if(my!==gen)return;let m;try{m=JSON.parse(e.data)}catch(_){return}
+    if(m.e==='aggTrade'){if(!got){got=true;status('Direct','ok')}if(m.a<=E.lastId)return;E.lastId=m.a;feed(+m.T,+m.p,+m.q,!m.m)}};
+  s.onclose=()=>{if(my!==gen)return;status('Reconnexion…','wait');setTimeout(()=>{if(my===gen)connect(my)},2500)};
+  s.onerror=()=>{try{s.close()}catch(_){}};
+}
+function poll(my){
+  const tick=async()=>{if(my!==gen)return;
+    try{const j=await (await fetch(EX[S.ex].rest+'?symbol='+S.sym+'&limit=1000'+(E.lastId?'&fromId='+(E.lastId+1):''))).json();
+      if(my!==gen)return;
+      if(Array.isArray(j)){if(!E.lastId){if(j.length)E.lastId=j[j.length-1].a}else j.forEach(x=>{if(x.a>E.lastId){E.lastId=x.a;feed(+x.T,+x.p,+x.q,!x.m)}});status('Direct (secours)','ok')}
+    }catch(e){status('Reconnexion…','wait')}
+    pollT=setTimeout(tick,1500)};
+  tick();
+}
+
+/* ---------- affichage ---------- */
+function render(){
+  $('nPx').textContent=E.lastP?fp(E.lastP):'–';
+  $('tgt').placeholder=TG()||'auto';$('stp').placeholder=SP()||'auto';
+  $('nPend').textContent=E.pend.length;
+  $('nZones').textContent=E.zones.filter(z=>!z.dead&&!z.tested).length;
+  const mine=J.filter(i=>i.sym===S.sym&&i.tf===S.tf);
+  $('scope').textContent=S.sym+' · '+S.tf+' · cible '+TG()+' · stop '+SP()+' · '+mine.length+' tests terminés';
+  $('cards').innerHTML=Object.keys(SC).map(k=>{
+    const a=mine.filter(i=>i.sc===k),ok=a.filter(i=>i.st==='ok').length,ko=a.filter(i=>i.st==='ko').length,ex=a.filter(i=>i.st==='ex').length,pd=E.pend.filter(i=>i.sc===k).length,n=ok+ko,r=n?Math.round(ok/n*100):null;
+    return `<div class="card"><h3>${SC[k]}</h3><p>${n?n+' tests comptés':'Aucun test terminé'}</p><div class="big" style="color:${r===null?'var(--mut)':r>=50?UP:DN}">${r===null?'–':r+' %'}</div>
+      <div class="bar"><i style="width:${n?ok/n*100:0}%;background:${UP}"></i><i style="width:${n?ko/n*100:0}%;background:${DN}"></i></div>
+      <div class="counts"><span class="ok">${ok} validés</span><span class="ko">${ko} ratés</span><span class="ex">${ex} expirés</span><span style="color:var(--poc)">${pd} en cours</span></div></div>`}).join('');
+  const cell=(k,sc)=>{const a=mine.filter(i=>i.kind===k&&i.sc===sc),ok=a.filter(i=>i.st==='ok').length,ko=a.filter(i=>i.st==='ko').length;return ok+ko?`${ok}/${ok+ko} · ${Math.round(ok/(ok+ko)*100)} %`:'–'};
+  $('zt').innerHTML='<thead><tr><th>Zone</th><th class="n">Rebond absorption</th><th class="n">Retest</th><th class="n">Cassure</th></tr></thead><tbody>'+
+    Object.keys(ZN).map(k=>`<tr><td>${ZN[k]}</td><td class="n">${k==='si'?'·':cell(k,'S1')}</td><td class="n">${cell(k,'S2')}</td><td class="n">${cell(k,'S3')}</td></tr>`).join('')+'</tbody>';
+  const near=E.zones.filter(z=>!z.dead&&!z.tested).map(z=>({z,d:E.lastP>z.hi?E.lastP-z.hi:E.lastP<z.lo?z.lo-E.lastP:0})).sort((a,b)=>a.d-b.d).slice(0,6);
+  $('zn').innerHTML=near.length?'<thead><tr><th>Zone</th><th>Prix</th><th class="n">Distance</th></tr></thead><tbody>'+near.map(({z,d})=>{
+    const col=z.kind==='si'?(z.side?UP:DN):z.kind==='hvn'?'#f5a03c':'var(--poc)';
+    return `<tr><td style="color:${col}">${ZN[z.kind]}${z.kind==='si'?(z.side?' acheteurs':' vendeurs'):z.kind==='hvn'?' '+z.str+' %':''}</td><td>${fp(z.lo)}–${fp(z.hi)}</td><td class="n">${d?(E.lastP>z.hi?'−':'+')+fp(d):'dedans'}</td></tr>`}).join('')+'</tbody>':'<tbody><tr><td class="mut">Les zones apparaissent après quelques bougies.</td></tr></tbody>';
+  const list=[...E.pend.map(i=>({...i})).reverse(),...mine].slice(0,60);
+  $('log').innerHTML=list.length?list.map(i=>{
+    const lab={ok:'Validé',ko:'Raté',ex:'Expiré',pend:'En cours'}[i.st],arrow=i.side?'↑ achat':'↓ vente';
+    return `<div class="it ${i.st}"><span class="t">${hm(i.t)}</span><span class="w">${SC[i.sc]} · ${ZN[i.kind]} <small>${arrow} à ${fp(i.entry)} · cible ${fp(i.side?i.entry+i.tgt:i.entry-i.tgt)} · stop ${fp(i.stop)}${i.end?' · fini '+hm(i.end):''}</small></span><span class="chip ${i.st}">${lab}</span></div>`}).join(''):'<p class="mut">En attente du premier test…</p>';
+}
+function loop(){if(dirty){dirty=false;render()}setTimeout(loop,500)}
+
+/* ---------- contrôles ---------- */
+function syncUI(){$('ex').value=S.ex;$('sym').value=S.sym;$('tf').value=S.tf;$('mult').value=String(S.mult);$('tgt').value=S.tgt[S.sym]??'';$('stp').value=S.stp[S.sym]??'';$('tgt').placeholder=TG()||'auto';$('stp').placeholder=SP()||'auto';
+  $('cfgrow').classList.toggle('hide',!!S.col);$('cfg').textContent=S.col?'Réglages ▾':'Réglages ▴'}
+$('cfg').onclick=()=>{S.col=!S.col;save();syncUI()};
+['ex','sym','tf'].forEach(k=>$(k).onchange=e=>{S[k]=e.target.value;save();syncUI();start()});
+$('mult').onchange=e=>{S.mult=+e.target.value;save();start()};
+$('tgt').onchange=e=>{const v=parseFloat(e.target.value);if(v>0)S.tgt[S.sym]=v;else delete S.tgt[S.sym];save();dirty=true};
+$('stp').onchange=e=>{const v=parseFloat(e.target.value);if(v>0)S.stp[S.sym]=v;else delete S.stp[S.sym];save();dirty=true};
+$('csv').onclick=async()=>{const rows=[['heure','fin','paire','ut','scenario','zone','sens','entree','cible','stop','resultat']].concat(J.map(i=>[new Date(i.t).toISOString(),i.end?new Date(i.end).toISOString():'',i.sym,i.tf,SC[i.sc],ZN[i.kind],i.side?'achat':'vente',i.entry,i.side?i.entry+i.tgt:i.entry-i.tgt,i.stop,i.st]));
+  try{await navigator.clipboard.writeText(rows.map(r=>r.join(';')).join('\n'));$('msg').textContent='Journal copié.'}catch(e){$('msg').textContent='Copie impossible ici.'}};
+$('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store('ofj-log',J);dirty=true};
+setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastMsg>30000){lastMsg=Date.now();start()}},5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();start()}});
+const VER='j1';
+setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
+reset();syncUI();start();loop();
+}
+</script>
+</body>
+</html>
