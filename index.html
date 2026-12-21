@@ -92,8 +92,9 @@ footer p{margin:0 0 6px}
 </section>
 <footer>
   <p>Footprint : à gauche les ventes agressives, à droite les achats agressifs. Chiffres en gras = déséquilibre diagonal ×3. Cadre jaune = POC de la bougie. Profil de volume à droite (jaune = POC, plus clair = value area 70 %).</p>
-  <p>Le footprint se construit en direct depuis l'ouverture de la page. Les bougies d'avant (Binance) ont le volume et le delta, sans le détail par prix. Bulles = gros ordres. Glisse le graphique pour remonter, touche une bougie pour voir ses chiffres.</p>
+  <p>Le footprint est enregistré sur ton téléphone (400 bougies par paire et unité de temps) et rechargé à la réouverture. Les moments où la page était fermée n'ont que le volume et le delta, sans le détail par prix. Bulles = gros ordres. Glisse le graphique pour remonter, touche une bougie pour voir ses chiffres.</p>
   <p>Données publiques des exchanges. Outil d'étude, pas un conseil financier.</p>
+  <p><button id="clr">Effacer le footprint enregistré</button></p>
 </footer>
 
 <script>
@@ -113,7 +114,33 @@ const EX={
   okx:{ws:()=>'wss://ws.okx.com:8443/ws/v5/public',kl:(s,tf)=>`https://www.okx.com/api/v5/market/candles?instId=${okxId(s)}&bar=${tf}&limit=300`}
 };
 const okxId=s=>s.replace(/USDT$/,'')+'-USDT';
-let fails=0,gotData=false;
+let fails=0,gotData=false,curKey=null,saveDirty=false;
+/* ---------- mémoire (IndexedDB) ---------- */
+const DB={p:null,
+  open(){return this.p||(this.p=new Promise((res,rej)=>{try{const r=indexedDB.open('orderflow',1);r.onupgradeneeded=()=>r.result.createObjectStore('bars');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}))},
+  async get(k){try{const d=await this.open();return await new Promise(r=>{const q=d.transaction('bars').objectStore('bars').get(k);q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}catch(e){return null}},
+  async put(k,v){try{const d=await this.open();d.transaction('bars','readwrite').objectStore('bars').put(v,k)}catch(e){}},
+  async del(k){try{const d=await this.open();d.transaction('bars','readwrite').objectStore('bars').delete(k)}catch(e){}}
+};
+const keyOf=()=>S.ex+'|'+S.sym+'|'+S.tf;
+function pack(){return {base,bars:bars.filter(b=>b.lv&&b.lv.size).map(b=>({t:b.t,o:b.o,h:b.h,l:b.l,c:b.c,buy:+b.buy.toFixed(6),sell:+b.sell.toFixed(6),lv:[...b.lv].map(([k,c])=>[k,+c[0].toFixed(5),+c[1].toFixed(5)]),bg:b.bg}))}}
+function saveNow(){if(curKey&&saveDirty){saveDirty=false;DB.put(curKey,pack())}}
+function restore(sv){
+  if(!sv||!Array.isArray(sv.bars)||!sv.bars.length)return 0;
+  if(base&&sv.base!==base)return 0;
+  if(!base)base=sv.base;
+  const m=new Map(bars.map(b=>[b.t,b]));
+  sv.bars.forEach(x=>{
+    const lv=new Map(x.lv.map(a=>[a[0],[a[1],a[2]]]));let b=m.get(x.t);
+    if(b){b.lv=lv;b.bg=x.bg||[];if(b.nd){b.buy=x.buy;b.sell=x.sell;b.nd=false}}
+    else m.set(x.t,{t:x.t,o:x.o,h:x.h,l:x.l,c:x.c,buy:x.buy,sell:x.sell,lv,bg:x.bg||[]});
+  });
+  bars=[...m.values()].sort((a,b)=>a.t-b.t).slice(-400);
+  prof=new Map();bars.forEach(b=>b.lv&&b.lv.forEach((c,k)=>prof.set(k,(prof.get(k)||0)+c[0]+c[1])));
+  bigs=bars.flatMap(b=>b.bg).sort((a,b)=>b.t-a.t).slice(0,100);
+  if(!last&&bars.length)last=bars[bars.length-1].c;
+  return sv.bars.length;
+}
 
 let bars=[],prof=new Map(),bigs=[],base=0,last=0,gen=0,ws=null,ping=null,offset=0,sel=null,dirty=true,bigDirty=true,L=null;
 const mc=$('mc'),dc=$('dc');
@@ -146,11 +173,12 @@ function addTrade(t,p,q,buy){
   let c=b.lv.get(k);if(!c)b.lv.set(k,c=[0,0]);c[buy?1:0]+=q;
   prof.set(k,(prof.get(k)||0)+q);
   if(p*q>=S.big){const g={t,p,q,buy};bigs.unshift(g);if(bigs.length>100)bigs.pop();b.bg.push(g);bigDirty=true}
-  dirty=true;
+  dirty=true;saveDirty=true;
 }
 function agg(m){const o=new Map();m.forEach((c,k)=>{const l=Math.round(k/S.mult);let a=o.get(l);if(!a)o.set(l,a=[0,0]);if(Array.isArray(c)){a[0]+=c[0];a[1]+=c[1]}else a[0]+=c});return o}
 
 async function start(){
+  saveNow();curKey=null;
   const my=++gen;
   try{ws&&ws.close()}catch(e){}
   clearInterval(ping);
@@ -169,6 +197,10 @@ async function start(){
     if(bars.length){const c=bars[bars.length-1].c;setBase(c);last=c}
   }catch(e){}
   if(my!==gen)return;
+  const n=restore(await DB.get(keyOf()));
+  if(my!==gen)return;
+  curKey=keyOf();bigDirty=dirty=true;
+  if(n)status(n+' bougies footprint rechargées','wait');
   fails=0;gotData=false;connect(my);
 }
 function connect(my){
@@ -359,6 +391,10 @@ const endDrag=e=>{
 mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',()=>{px=null});
 
 new ResizeObserver(()=>{dirty=true}).observe(mc);
+setInterval(saveNow,5000);
+addEventListener('pagehide',saveNow);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow()});
+$('clr').onclick=async()=>{if(!confirm('Effacer le footprint enregistré pour '+S.sym+' ('+S.ex+', '+S.tf+') ?'))return;curKey=null;await DB.del(keyOf());start()};
 setInterval(()=>{$('sv').textContent=base?(+(base*S.mult).toPrecision(6)).toString():'×'+S.mult},500);
 syncUI();start();requestAnimationFrame(loop);
 }
