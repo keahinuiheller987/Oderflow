@@ -117,7 +117,7 @@ footer p{margin:0 0 6px}
 #dl .p{outline:1px solid var(--poc);border-radius:3px}
 #dl .d{text-align:right}
 </style>
-<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v17</small></h2><div id="dh"></div><div id="dl"></div></section>
+<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v18</small></h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
@@ -233,7 +233,7 @@ function feats(b){
 }
 /* le prix revient-il sur la zone après s'en être éloigné ? */
 function touch(i,lo,hi){let left=false;for(let j=i+1;j<bars.length;j++){const o=bars[j].l<=hi&&bars[j].h>=lo;if(!o)left=true;else if(left)return j}return -1}
-function agg(m){const o=new Map();m.forEach((c,k)=>{const l=Math.round(k/S.mult);let a=o.get(l);if(!a)o.set(l,a=[0,0]);if(Array.isArray(c)){a[0]+=c[0];a[1]+=c[1]}else a[0]+=c});return o}
+function agg(m,mu=S.mult){const o=new Map();m.forEach((c,k)=>{const l=Math.round(k/mu);let a=o.get(l);if(!a)o.set(l,a=[0,0]);if(Array.isArray(c)){a[0]+=c[0];a[1]+=c[1]}else a[0]+=c});return o}
 
 async function start(){
   saveNow();curKey=null;
@@ -361,9 +361,11 @@ function drawMain(){
   if(!vis.length||!base){g.fillStyle=MUT;g.fillText('Connexion au flux…',12,24);return}
   let hi=-Infinity,lo=Infinity;
   vis.forEach(b=>{if(b.h>hi)hi=b.h;if(b.l<lo)lo=b.l});
-  const step=base*S.mult;
-  if(hi-lo<step*2){hi+=step;lo-=step}
+  const fstep=base*S.mult;
+  if(hi-lo<fstep*2){hi+=fstep;lo-=fstep}
   const pad=(hi-lo)*.06;hi+=pad;lo-=pad;
+  let em=S.mult;if(cw>=56)for(const m of MULTS){if(m<S.mult)continue;em=m;if(base*m/(hi-lo)*ph>=11)break}
+  const step=base*em;
   const y=p=>(hi-p)/(hi-lo)*ph, rh=step/(hi-lo)*ph, x0=i=>pb-(vis.length-i)*cw;
 
   // grille + axe
@@ -373,7 +375,7 @@ function drawMain(){
 
   // volume profile
   if(prof.size){
-    const pa=agg(prof),lv=[...pa.keys()].sort((a,b)=>a-b);
+    const pa=agg(prof,em),lv=[...pa.keys()].sort((a,b)=>a-b);
     let tot=0,mx=0,pk=lv[0];lv.forEach(l=>{const v=pa.get(l)[0];tot+=v;if(v>mx){mx=v;pk=l}});
     let i0=lv.indexOf(pk),i1=i0,acc=pa.get(pk)[0];
     while(acc<tot*.7&&(i0>0||i1<lv.length-1)){
@@ -399,13 +401,30 @@ function drawMain(){
     g.setLineDash([]);
   }
 
+  // niveaux (derrière les cases)
+  if(SH.si||SH.np){
+    const end=st+vis.length,xi=k=>pb-(end-k)*cw,from=Math.max(0,st-150);
+    g.save();g.beginPath();g.rect(0,0,pb,ph);g.clip();
+    const mark=(x,yy,ok,col)=>{if(ok){g.fillStyle=col;g.beginPath();g.arc(x,yy,4,0,7);g.fill()}else{g.strokeStyle=MUT;g.lineWidth=2;g.beginPath();g.moveTo(x-4,yy-4);g.lineTo(x+4,yy+4);g.moveTo(x+4,yy-4);g.lineTo(x-4,yy+4);g.stroke()}};
+    for(let i=from;i<end;i++){const b=bars[i];if(!b.lv||!b.lv.size)continue;const F=feats(b),xs=Math.max(0,xi(i)+cw*.5);
+      if(SH.np&&F.poc!==null&&i<bars.length-1){const p=F.poc*fstep;if(p>=lo&&p<=hi){const j=touch(i,p,p),xe=j<0?pb:xi(j)+cw*.5;
+        if(xe>0){g.strokeStyle=j<0?'rgba(245,197,66,.8)':'rgba(245,197,66,.35)';g.lineWidth=1.5;g.setLineDash([4,3]);g.beginPath();g.moveTo(xs,Math.round(y(p))+.5);g.lineTo(xe,Math.round(y(p))+.5);g.stroke();g.setLineDash([])}}}
+      if(SH.si)F.st.forEach(z=>{const zl=(z.lo-.5)*fstep,zh=(z.hi+.5)*fstep;if(zh<lo||zl>hi)return;
+        const j=touch(i,zl,zh),xe=j<0?pb:xi(j)+cw*.5;if(xe<=0)return;const col=z.side?UP:DN,ye=z.side?y(zh):y(zl);
+        g.globalAlpha=j<0?.7:.3;g.fillStyle=z.side?'rgba(31,191,117,.16)':'rgba(240,70,79,.16)';g.fillRect(xs,y(zh),xe-xs,y(zl)-y(zh));
+        g.fillStyle=col;g.fillRect(xs,ye-1.5,xe-xs,3);g.globalAlpha=1;
+        if(j>=0){const c=bars[j].c;mark(xe,ye,z.side?c>=zl:c<=zh,col)}});
+    }
+    g.restore();
+  }
+
   // bougies / footprint
   const tf=TFMS[S.tf];
   vis.forEach((b,i)=>{
     const xl=x0(i),xc=xl+cw/2,up=b.c>=b.o;
     if(sel===b.t){g.fillStyle='rgba(255,255,255,.06)';g.fillRect(xl,0,cw,ph)}
     if(b.lv&&b.lv.size&&rh>=1.5){const nar=cw<34;
-      const ag=agg(b.lv);let mx=0,pk=null;
+      const ag=agg(b.lv,em);let mx=0,pk=null;
       ag.forEach((c,l)=>{const t=c[0]+c[1];if(t>mx){mx=t;pk=l}});
       const cx=nar?xl+1:xl+6,cwid=nar?Math.max(2,cw-2):cw-9,half=cwid/2,hh=Math.max(1,rh-(rh>4?1:0)),txt=rh>=10&&cw>=56,fs=Math.max(8,Math.min(12,Math.floor(rh-2),Math.floor((half-4)/2.6)));
       ag.forEach((c,l)=>{
@@ -440,26 +459,19 @@ function drawMain(){
     });
   });
 
-  // niveaux
-  if(SH.si||SH.np||SH.abs){
+  // absorption (par-dessus, contour seul)
+  if(SH.abs){
     const end=st+vis.length,xi=k=>pb-(end-k)*cw,from=Math.max(0,st-150);
     g.save();g.beginPath();g.rect(0,0,pb,ph);g.clip();
     const mark=(x,yy,ok,col)=>{if(ok){g.fillStyle=col;g.beginPath();g.arc(x,yy,4,0,7);g.fill()}else{g.strokeStyle=MUT;g.lineWidth=2;g.beginPath();g.moveTo(x-4,yy-4);g.lineTo(x+4,yy+4);g.moveTo(x+4,yy-4);g.lineTo(x-4,yy+4);g.stroke()}};
     for(let i=from;i<end;i++){const b=bars[i];if(!b.lv||!b.lv.size)continue;const F=feats(b),xs=Math.max(0,xi(i)+cw*.5);
-      if(SH.np&&F.poc!==null&&i<bars.length-1){const p=F.poc*step;if(p>=lo&&p<=hi){const j=touch(i,p,p),xe=j<0?pb:xi(j)+cw*.5;
-        if(xe>0){g.strokeStyle=j<0?'rgba(245,197,66,.95)':'rgba(245,197,66,.35)';g.lineWidth=1.5;g.setLineDash([4,3]);g.beginPath();g.moveTo(xs,Math.round(y(p))+.5);g.lineTo(xe,Math.round(y(p))+.5);g.stroke();g.setLineDash([])}}}
-      if(SH.si)F.st.forEach(z=>{const zl=(z.lo-.5)*step,zh=(z.hi+.5)*step;if(zh<lo||zl>hi)return;
-        const j=touch(i,zl,zh),xe=j<0?pb:xi(j)+cw*.5;if(xe<=0)return;const col=z.side?UP:DN,ye=z.side?y(zh):y(zl);
-        g.globalAlpha=j<0?1:.45;g.fillStyle=z.side?'rgba(31,191,117,.16)':'rgba(240,70,79,.16)';g.fillRect(xs,y(zh),xe-xs,y(zl)-y(zh));
-        g.fillStyle=col;g.fillRect(xs,ye-1.5,xe-xs,3);g.globalAlpha=1;
-        if(j>=0){const c=bars[j].c;mark(xe,ye,z.side?c>=zl:c<=zh,col)}});
-      if(SH.abs&&i>=st)F.ab.forEach(a=>{const p=a.l*step;if(p<lo||p>hi)return;const nx=bars[i+1];if(!(a.side?(F.cl>=0.5||(nx&&nx.l>=p-step)):(F.cl<=0.5||(nx&&nx.h<=p+step))))return;const r=clamp(5+Math.sqrt(a.r)*3,7,Math.max(8,cw*.45)),cx=xi(i)+cw/2,cy=y(p);
-        g.beginPath();g.arc(cx,cy,r,0,7);g.fillStyle=a.side?'rgba(31,191,117,.22)':'rgba(240,70,79,.22)';g.fill();g.strokeStyle=a.side?UP:DN;g.lineWidth=2;g.stroke();
-        if(r>=11){g.fillStyle='#fff';g.font='700 11px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(fqc(a.v),cx,cy)}});
+      if(SH.abs&&i>=st)F.ab.forEach(a=>{const p=a.l*fstep;if(p<lo||p>hi)return;const nx=bars[i+1];if(!(a.side?(F.cl>=0.5||(nx&&nx.l>=p-fstep)):(F.cl<=0.5||(nx&&nx.h<=p+fstep))))return;const r=clamp(5+Math.sqrt(a.r)*3,7,Math.max(8,cw*.45)),cx=xi(i)+cw/2,cy=y(p);
+        g.beginPath();g.arc(cx,cy,r,0,7);g.strokeStyle=a.side?UP:DN;g.lineWidth=2.5;g.stroke();});
     }
     g.restore();
   }
 
+  if(em!==S.mult){g.font='600 11px system-ui';g.fillStyle=MUT;g.textAlign='left';g.textBaseline='top';g.fillText('pas '+(+step.toPrecision(6))+' (auto, pour lire les chiffres)',6,4)}
   // heures
   g.fillStyle=MUT;g.font='12px system-ui';g.textAlign='center';g.textBaseline='alphabetic';
   const every=Math.max(1,Math.ceil(64/cw));
@@ -564,7 +576,7 @@ mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',()=
 new ResizeObserver(()=>{dirty=true}).observe(mc);
 setInterval(saveNow,5000);
 /* mise à jour automatique : recharge la page quand une nouvelle version est en ligne */
-const VER='v17';
+const VER='v18';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(v\d+)'/);if(m&&m[1]!==VER){saveNow();location.replace(location.pathname+'?v='+m[1].slice(1))}}catch(e){}},120000);
 /* relance si le flux se fige (page mise en arrière-plan, réseau coupé) */
 const stale=()=>curKey&&Date.now()-lastMsg>30000;
