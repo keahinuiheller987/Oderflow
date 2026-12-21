@@ -108,7 +108,7 @@ footer p{margin:0 0 6px}
 #dl .p{outline:1px solid var(--poc);border-radius:3px}
 #dl .d{text-align:right}
 </style>
-<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v11</small></h2><div id="dh"></div><div id="dl"></div></section>
+<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v12</small></h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
@@ -306,6 +306,9 @@ function connect(my){
 function status(t,c){$('stt').textContent=t;$('dot').className=c}
 
 /* ---------- dessin ---------- */
+const fqc=q=>q>=1000?(q/1000).toFixed(1)+'k':q>=100?q.toFixed(0):q>=10?q.toFixed(1):q.toFixed(2);
+let gctx=null;
+function fitText(t,x,y,max){const g=gctx;if(g.measureText(t).width>max){const m=g.font.match(/(\d+)px/);let f=m?+m[1]:12;while(f>7&&g.measureText(t).width>max){f--;g.font=g.font.replace(/\d+px/,f+'px')}if(g.measureText(t).width>max)return}g.fillText(t,x,y)}
 function fit(cv){
   const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1,w=Math.round(r.width*d),h=Math.round(r.height*d);
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
@@ -314,13 +317,13 @@ function fit(cv){
 function cvdSeries(){let c=0;return bars.map(b=>(c+=b.nd?0:b.buy-b.sell))}
 
 function drawMain(){
-  const [g,W,H]=fit(mc);
+  const [g,W,H]=fit(mc);gctx=g;
   g.clearRect(0,0,W,H);
-  const AX=60,TB=18,pw=W-AX,ph=H-TB,cw=S.zoom,n=Math.max(1,Math.floor(pw/cw));
+  const AX=60,TB=18,pw=W-AX,ph=H-TB,cw=S.zoom,PG=Math.round(Math.min(80,pw*.2)),pb=pw-PG-6,n=Math.max(1,Math.floor(pb/cw));
   offset=clamp(offset,0,Math.max(0,bars.length-n));
   $('live').style.display=offset>0?'inline-block':'none';
   const end=bars.length-offset,st=Math.max(0,end-n),vis=bars.slice(st,end);
-  L={pw,cw,st,len:vis.length};
+  L={pw:pb,cw,st,len:vis.length};
   g.font='13px system-ui';
   if(!vis.length||!base){g.fillStyle=MUT;g.fillText('Connexion au flux…',12,24);return}
   let hi=-Infinity,lo=Infinity;
@@ -328,7 +331,7 @@ function drawMain(){
   const step=base*S.mult;
   if(hi-lo<step*2){hi+=step;lo-=step}
   const pad=(hi-lo)*.06;hi+=pad;lo-=pad;
-  const y=p=>(hi-p)/(hi-lo)*ph, rh=step/(hi-lo)*ph, x0=i=>pw-(vis.length-i)*cw;
+  const y=p=>(hi-p)/(hi-lo)*ph, rh=step/(hi-lo)*ph, x0=i=>pb-(vis.length-i)*cw;
 
   // grille + axe
   const ns=nice((hi-lo)/Math.max(2,ph/48)),nd=decs(ns);
@@ -344,7 +347,7 @@ function drawMain(){
       const dn=i0>0?pa.get(lv[i0-1])[0]:-1,up=i1<lv.length-1?pa.get(lv[i1+1])[0]:-1;
       if(up>=dn){i1++;acc+=up}else{i0--;acc+=dn}
     }
-    const PW=Math.min(110,pw*.28),va0=lv[i0],va1=lv[i1];
+    const PW=PG,va0=lv[i0],va1=lv[i1];
     lv.forEach(l=>{const pr=l*step;if(pr<lo-step||pr>hi+step)return;const v=pa.get(l)[0],w=v/mx*PW;
       g.fillStyle=l===pk?'rgba(245,197,66,.6)':(l>=va0&&l<=va1)?'rgba(139,152,168,.32)':'rgba(139,152,168,.15)';
       g.fillRect(pw-w,y(pr+step/2),w,Math.max(1,rh-(rh>3?1:0)))});
@@ -361,7 +364,7 @@ function drawMain(){
     if(b.lv&&b.lv.size&&rh>=1.5){const nar=cw<34;
       const ag=agg(b.lv);let mx=0,pk=null;
       ag.forEach((c,l)=>{const t=c[0]+c[1];if(t>mx){mx=t;pk=l}});
-      const cx=nar?xl+1:xl+6,cwid=nar?Math.max(2,cw-2):cw-9,half=cwid/2,hh=Math.max(1,rh-(rh>4?1:0)),txt=rh>=11&&cw>=60,fs=Math.min(12,Math.floor(rh-2));
+      const cx=nar?xl+1:xl+6,cwid=nar?Math.max(2,cw-2):cw-9,half=cwid/2,hh=Math.max(1,rh-(rh>4?1:0)),txt=rh>=10&&cw>=56,fs=Math.max(8,Math.min(12,Math.floor(rh-2),Math.floor((half-4)/2.6)));
       ag.forEach((c,l)=>{
         const yt=y(l*step+step/2);
         g.fillStyle=`rgba(240,70,79,${.1+.75*c[0]/mx})`;g.fillRect(cx,yt,half-.5,hh);
@@ -370,8 +373,8 @@ function drawMain(){
           const bl=ag.get(l-1),ab=ag.get(l+1);
           const bi=bl&&bl[0]>0&&c[1]>=IMB*bl[0], si=ab&&ab[1]>0&&c[0]>=IMB*ab[1];
           g.textBaseline='middle';const ym=yt+hh/2;
-          g.font=(si?'700 ':'')+fs+'px system-ui';g.fillStyle=si?'#ff9aa0':INK;g.textAlign='right';g.fillText(fq(c[0]),cx+half-3,ym);
-          g.font=(bi?'700 ':'')+fs+'px system-ui';g.fillStyle=bi?'#7dffbf':INK;g.textAlign='left';g.fillText(fq(c[1]),cx+half+3,ym);
+          g.font=(si?'700 ':'')+fs+'px system-ui';g.fillStyle=si?'#ff9aa0':INK;g.textAlign='right';fitText(fqc(c[0]),cx+half-3,ym,half-4);
+          g.font=(bi?'700 ':'')+fs+'px system-ui';g.fillStyle=bi?'#7dffbf':INK;g.textAlign='left';fitText(fqc(c[1]),cx+half+3,ym,half-4);
         }
       });
       if(nar){g.fillStyle=up?UP:DN;g.fillRect(xc-.5,y(b.h),1,Math.max(1,y(b.l)-y(b.h)))}
@@ -493,7 +496,7 @@ mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',()=
 new ResizeObserver(()=>{dirty=true}).observe(mc);
 setInterval(saveNow,5000);
 /* mise à jour automatique : recharge la page quand une nouvelle version est en ligne */
-const VER='v11';
+const VER='v12';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(v\d+)'/);if(m&&m[1]!==VER){saveNow();location.replace(location.pathname+'?v='+m[1].slice(1))}}catch(e){}},120000);
 /* relance si le flux se fige (page mise en arrière-plan, réseau coupé) */
 const stale=()=>curKey&&Date.now()-lastMsg>30000;
