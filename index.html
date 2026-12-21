@@ -57,7 +57,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--cvd);outline-o
       <option value="25000">25 k$</option><option value="50000">50 k$</option><option value="100000">100 k$</option>
       <option value="250000">250 k$</option><option value="500000">500 k$</option><option value="1000000">1 M$</option>
     </select></div>
-  <div class="grp" id="tg"><span>Niveaux</span><button data-k="si">Déséq.</button><button data-k="np">POC nus</button><button data-k="hvn">HVN</button><button data-k="abs">Absorp.</button></div>
+  <div class="grp" id="tg"><span>Niveaux</span><button data-k="si">Déséq.</button><button data-k="np">POC nus</button><button data-k="hvn">HVN</button><button data-k="abs">Absorp.</button><button data-k="liq" title="Liquidations (Binance Futures, Bybit)">Liquid.</button></div>
   <button id="live">Direct</button>
   <span id="sum"></span>
   <button id="cfg" aria-label="Replier ou déplier les réglages">Réglages ▴</button>
@@ -91,12 +91,13 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--cvd);outline-o
 <style>
 #bigs{padding:12px 10px 4px}
 #bigs h2{font-size:16px;margin:0 0 8px}
-#bl{display:grid;gap:2px;font-variant-numeric:tabular-nums}
-#bl div{display:grid;grid-template-columns:4.6em 3.6em minmax(0,1fr) minmax(0,1fr) 5em;gap:6px;padding:6px 8px;background:var(--pan);border-radius:6px;font-size:14px}
-#bl .b{border-left:3px solid var(--up)}#bl .s{border-left:3px solid var(--dn)}
-#bl .b em{color:var(--up)}#bl .s em{color:var(--dn)}
-#bl em{font-style:normal;font-weight:600}
-#bl span:last-child{text-align:right}
+#bl,#ll{display:grid;gap:2px;font-variant-numeric:tabular-nums}
+#liqs{padding:12px 10px 4px}#liqs h2{font-size:16px;margin:0 0 4px}#liqs small{color:var(--mut);font-size:12px;display:block;margin-bottom:8px}
+#bl div,#ll div{display:grid;grid-template-columns:4.6em 3.6em minmax(0,1fr) minmax(0,1fr) 5em;gap:6px;padding:6px 8px;background:var(--pan);border-radius:6px;font-size:14px}
+#bl .b{border-left:3px solid var(--up)}#bl .s{border-left:3px solid var(--dn)}#ll .b{border-left:3px solid var(--up)}#ll .s{border-left:3px solid var(--dn)}
+#bl .b em{color:var(--up)}#bl .s em{color:var(--dn)}#ll .b em{color:var(--up)}#ll .s em{color:var(--dn)}
+#bl em{font-style:normal;font-weight:600}#ll em{font-style:normal;font-weight:600}
+#bl span:last-child{text-align:right}#ll span:last-child{text-align:right}
 .empty{color:var(--mut);padding:6px 0}
 footer{color:var(--mut);font-size:13px;padding:12px 10px 24px;max-width:70ch}
 footer p{margin:0 0 6px}
@@ -117,13 +118,18 @@ footer p{margin:0 0 6px}
 #dl .p{outline:1px solid var(--poc);border-radius:3px}
 #dl .d{text-align:right}
 </style>
-<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v18</small></h2><div id="dh"></div><div id="dl"></div></section>
+<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v19</small></h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
 </section>
+<section id="liqs">
+  <h2>Liquidations</h2>
+  <small>Longs liquidés = ventes forcées (prix qui chute). Shorts liquidés = achats forcés (prix qui monte). Binance n'envoie qu'une liquidation par seconde : le total réel peut être plus élevé.</small>
+  <div id="ll"><p class="empty">En attente de la première liquidation…</p></div>
+</section>
 <footer>
-  <p>Niveaux (boutons en haut) : <b style="color:var(--up)">bande verte</b> = déséquilibres acheteurs empilés (3 niveaux ou plus, support possible), <b style="color:var(--dn)">bande rouge</b> = déséquilibres vendeurs empilés (résistance possible). Le trait s'arrête quand le prix revient dessus : point de couleur = la zone a tenu, croix grise = elle a cassé. Pointillés jaunes = POC nus (POC d'une bougie jamais revisité). Bandes orange = zones HVN (gros volume de la séance). Cercles = absorption : grosses ventes encaissées en bas d'une bougie qui remonte (vert), ou gros achats encaissés en haut d'une bougie qui redescend (rouge).</p>
+  <p>Niveaux (boutons en haut) : <b style="color:var(--up)">bande verte</b> = déséquilibres acheteurs empilés (3 niveaux ou plus, support possible), <b style="color:var(--dn)">bande rouge</b> = déséquilibres vendeurs empilés (résistance possible). Le trait s'arrête quand le prix revient dessus : point de couleur = la zone a tenu, croix grise = elle a cassé. Pointillés jaunes = POC nus (POC d'une bougie jamais revisité). Bandes orange = zones HVN (gros volume de la séance). Cercles = absorption : grosses ventes encaissées en bas d'une bougie qui remonte (vert), ou gros achats encaissés en haut d'une bougie qui redescend (rouge). Triangles violets = liquidations (bouton « Liquid. ») : pointe en bas à gauche de la bougie = longs liquidés (ventes forcées), pointe en haut à droite = shorts liquidés (achats forcés). Plus le triangle est gros, plus le montant est élevé ; le montant s'affiche au-dessus du seuil « Gros ordre ».</p>
   <p>Le panneau « Footprint de la bougie » montre en grand la bougie en cours, ou celle que tu touches : ventes à gauche, achats à droite, delta à droite. Ligne jaune = POC.</p>
   <p>Footprint : à gauche les ventes agressives, à droite les achats agressifs. Chiffres en gras = déséquilibre diagonal ×3. Cadre jaune = POC de la bougie. Profil de volume à droite (jaune = POC, plus clair = value area 70 %).</p>
   <p>Le footprint est enregistré sur ton téléphone (400 bougies par paire et unité de temps) et rechargé à la réouverture. Les moments où la page était fermée n'ont que le volume et le delta, sans le détail par prix. Bulles (ou petits traits au bord des bougies en footprint) = gros ordres. Glisse le graphique pour remonter, touche une bougie pour voir ses chiffres.</p>
@@ -157,7 +163,7 @@ const DB={p:null,
   async del(k){try{const d=await this.open();d.transaction('bars','readwrite').objectStore('bars').delete(k)}catch(e){}}
 };
 const keyOf=()=>S.ex+'|'+S.sym+'|'+S.tf;
-function pack(){return {base,bars:bars.filter(b=>b.lv&&b.lv.size).map(b=>({t:b.t,o:b.o,h:b.h,l:b.l,c:b.c,buy:+b.buy.toFixed(6),sell:+b.sell.toFixed(6),lv:[...b.lv].map(([k,c])=>[k,+c[0].toFixed(5),+c[1].toFixed(5)]),bg:b.bg}))}}
+function pack(){return {base,bars:bars.filter(b=>b.lv&&b.lv.size).map(b=>({t:b.t,o:b.o,h:b.h,l:b.l,c:b.c,buy:+b.buy.toFixed(6),sell:+b.sell.toFixed(6),lv:[...b.lv].map(([k,c])=>[k,+c[0].toFixed(5),+c[1].toFixed(5)]),bg:b.bg,lq:b.lq||[]}))}}
 function saveNow(){if(curKey&&saveDirty){saveDirty=false;DB.put(curKey,pack())}}
 function restore(sv){
   if(!sv||!Array.isArray(sv.bars)||!sv.bars.length)return 0;
@@ -166,16 +172,18 @@ function restore(sv){
   const m=new Map(bars.map(b=>[b.t,b]));
   sv.bars.forEach(x=>{
     const lv=new Map(x.lv.map(a=>[a[0],[a[1],a[2]]]));let b=m.get(x.t);
-    if(b){b.lv=lv;b.bg=x.bg||[];if(b.nd){b.buy=x.buy;b.sell=x.sell;b.nd=false}}
-    else m.set(x.t,{t:x.t,o:x.o,h:x.h,l:x.l,c:x.c,buy:x.buy,sell:x.sell,lv,bg:x.bg||[]});
+    if(b){b.lv=lv;b.bg=x.bg||[];b.lq=x.lq||[];if(b.nd){b.buy=x.buy;b.sell=x.sell;b.nd=false}}
+    else m.set(x.t,{t:x.t,o:x.o,h:x.h,l:x.l,c:x.c,buy:x.buy,sell:x.sell,lv,bg:x.bg||[],lq:x.lq||[]});
   });
   bars=[...m.values()].sort((a,b)=>a.t-b.t).slice(-400);
   prof=new Map();bars.forEach(b=>b.lv&&b.lv.forEach((c,k)=>prof.set(k,(prof.get(k)||0)+c[0]+c[1])));
   bigs=bars.flatMap(b=>b.bg).sort((a,b)=>b.t-a.t).slice(0,100);
+  liqs=bars.flatMap(b=>b.lq||[]).sort((a,b)=>b.t-a.t).slice(0,100);liqDirty=true;
   if(!last&&bars.length)last=bars[bars.length-1].c;
   return sv.bars.length;
 }
 
+let liqs=[],liqDirty=true,lws=null,lping=null;
 let bars=[],prof=new Map(),bigs=[],base=0,last=0,gen=0,ws=null,ping=null,offset=0,sel=null,dirty=true,bigDirty=true,L=null;
 const mc=$('mc'),dc=$('dc');
 
@@ -210,6 +218,15 @@ function addTrade(t,p,q,buy){
   if(p*q>=S.big){const g={t,p,q,buy};bigs.unshift(g);if(bigs.length>100)bigs.pop();b.bg.push(g);bigDirty=true}
   dirty=true;saveDirty=true;
 }
+/* liquidation : long=true => position acheteuse fermée de force (vente forcée) */
+function addLiq(t,p,q,long){
+  if(!(p>0)||!(q>0)||!bars.length)return;
+  const tf=TFMS[S.tf],bt=Math.floor(t/tf)*tf;let b=null;
+  for(let i=bars.length-1;i>=0&&i>bars.length-6;i--)if(bars[i].t===bt){b=bars[i];break}
+  if(!b){if(bt<bars[bars.length-1].t)return;b={t:bt,o:p,h:p,l:p,c:p,buy:0,sell:0,lv:new Map(),bg:[]};bars.push(b);if(bars.length>400)bars.shift();if(offset>0)offset++}
+  const g={t,p,q,long};(b.lq||(b.lq=[])).push(g);liqs.unshift(g);liqs.sort((x,y)=>y.t-x.t);if(liqs.length>100)liqs.pop();
+  liqDirty=dirty=saveDirty=true;
+}
 /* ---------- niveaux : déséquilibres empilés, POC nus, absorption ---------- */
 function feats(b){
   const key=S.mult+'|'+b.lv.size+'|'+(b.buy+b.sell).toFixed(4)+'|'+b.h+'|'+b.l+'|'+b.c;
@@ -240,7 +257,8 @@ async function start(){
   const my=++gen;
   try{ws&&ws.close()}catch(e){}
   clearInterval(ping);clearTimeout(pollT);clearTimeout(watchT);lastId=0;
-  bars=[];prof=new Map();bigs=[];base=0;last=0;offset=0;sel=null;bigDirty=dirty=true;
+  bars=[];prof=new Map();bigs=[];liqs=[];liqDirty=true;base=0;last=0;offset=0;sel=null;bigDirty=dirty=true;
+  try{lws&&(lws.onclose=null,lws.close())}catch(e){}lws=null;clearInterval(lping);
   status('Chargement…','wait');
   try{
     const r=await fetch(EX[S.ex].kl(S.sym,S.tf));const j=await r.json();
@@ -261,7 +279,7 @@ async function start(){
   if(n)status(n+' bougies footprint rechargées','wait');
   await backfill(my);
   if(my!==gen)return;
-  fails=0;gotData=false;connect(my);
+  fails=0;gotData=false;connect(my);connectLiq(my);
 }
 function rebuild(){
   prof=new Map();bars.forEach(b=>b.lv&&b.lv.forEach((c,k)=>prof.set(k,(prof.get(k)||0)+c[0]+c[1])));
@@ -322,7 +340,7 @@ function connect(my){
     if(my!==gen)return;status('Connecté…','wait');
     clearTimeout(watchT);
     if(EX[S.ex].rest)watchT=setTimeout(()=>{if(my===gen&&!gotData){try{s.onclose=null;s.close()}catch(e){}startPoll(my)}},8000);
-    if(S.ex==='bybit'){s.send(JSON.stringify({op:'subscribe',args:['publicTrade.'+S.sym]}));clearInterval(ping);ping=setInterval(()=>{try{s.send('{"op":"ping"}')}catch(e){}},20000)}
+    if(S.ex==='bybit'){s.send(JSON.stringify({op:'subscribe',args:['publicTrade.'+S.sym,'allLiquidation.'+S.sym]}));clearInterval(ping);ping=setInterval(()=>{try{s.send('{"op":"ping"}')}catch(e){}},20000)}
     if(S.ex==='okx'){s.send(JSON.stringify({op:'subscribe',args:[{channel:'trades',instId:okxId(S.sym)}]}));clearInterval(ping);ping=setInterval(()=>{try{s.send('ping')}catch(e){}},25000)}
   };
   s.onmessage=e=>{
@@ -331,10 +349,22 @@ function connect(my){
     if(!gotData){gotData=true;fails=0;status('Direct','ok')}
     if(m.e==='aggTrade'){if(m.a<=lastId)return;lastId=m.a;addTrade(+m.T,+m.p,+m.q,!m.m)}
     else if(m.arg&&m.arg.channel==='trades'&&Array.isArray(m.data))m.data.forEach(d=>addTrade(+d.ts,+d.px,+d.sz,d.side==='buy'));
+    else if(m.topic&&m.topic.startsWith('allLiquidation')&&Array.isArray(m.data))m.data.forEach(d=>addLiq(+d.T,+d.p,+d.v,d.S==='Buy'));
     else if(m.topic&&Array.isArray(m.data))m.data.forEach(d=>addTrade(+d.T,+d.p,+d.v,d.S==='Buy'));
   };
   s.onclose=()=>{if(my!==gen)return;clearInterval(ping);fails++;status(fails>=2&&!gotData?'Bloqué ici, essaie un autre exchange':'Reconnexion…',fails>=2&&!gotData?'':'wait');setTimeout(()=>{if(my===gen)connect(my)},2500)};
   s.onerror=()=>{try{s.close()}catch(_){}}
+}
+/* flux des liquidations (Binance Futures ; Bybit passe par le flux principal) */
+function connectLiq(my){
+  if(S.ex!=='binancef')return;
+  let s;try{s=new WebSocket('wss://fstream.binance.com/market/ws/'+S.sym.toLowerCase()+'@forceOrder')}catch(e){return}
+  lws=s;
+  s.onmessage=e=>{if(my!==gen)return;let m;try{m=JSON.parse(e.data)}catch(_){return}
+    const o=m&&m.o;if(!o||m.e!=='forceOrder')return;
+    const q=+(o.z||o.q),p=+(o.ap||o.p);addLiq(+o.T||Date.now(),p,q,o.S==='SELL')};
+  s.onclose=()=>{if(my!==gen)return;setTimeout(()=>{if(my===gen)connectLiq(my)},3000)};
+  s.onerror=()=>{try{s.close()}catch(_){}};
 }
 function status(t,c){$('stt').textContent=t;$('dot').className=c}
 
@@ -471,6 +501,19 @@ function drawMain(){
     g.restore();
   }
 
+  // liquidations (triangles violets : pointe en bas = longs liquidés / ventes forcées, pointe en haut = shorts liquidés / achats forcés)
+  if(SH.liq){
+    g.save();g.beginPath();g.rect(0,0,pb,ph);g.clip();
+    vis.forEach((b,i)=>{if(!b.lq||!b.lq.length)return;const xl=x0(i),grp=new Map();
+      b.lq.forEach(z=>{const k=(z.long?'L':'S')+Math.round(z.p/fstep);let a=grp.get(k);if(!a)grp.set(k,a={p:0,q:0,usd:0,long:z.long});a.q+=z.q;a.p+=z.p*z.q;a.usd+=z.p*z.q});
+      grp.forEach(a=>{const p=a.p/a.q;if(p<lo||p>hi)return;const r=clamp(4+Math.sqrt(a.usd/25000)*2,5,Math.max(6,cw*.28)),cx=a.long?xl+r+1:xl+cw-r-1,cy=y(p);
+        g.beginPath();if(a.long){g.moveTo(cx-r,cy-r*.8);g.lineTo(cx+r,cy-r*.8);g.lineTo(cx,cy+r*.8)}else{g.moveTo(cx-r,cy+r*.8);g.lineTo(cx+r,cy+r*.8);g.lineTo(cx,cy-r*.8)}g.closePath();
+        g.fillStyle='rgba(200,110,255,.85)';g.fill();g.strokeStyle='#fff';g.lineWidth=1;g.stroke();
+        if(a.usd>=S.big&&cw>=40){g.font='700 11px system-ui';g.textBaseline='middle';g.textAlign=a.long?'left':'right';const tx=fusd(a.usd).replace(' ','');g.lineWidth=3;g.strokeStyle='#0b0f14';g.strokeText(tx,a.long?cx+r+2:cx-r-2,cy);g.fillStyle='#e2b8ff';g.fillText(tx,a.long?cx+r+2:cx-r-2,cy)}});
+    });
+    g.restore();
+  }
+
   if(em!==S.mult){g.font='600 11px system-ui';g.fillStyle=MUT;g.textAlign='left';g.textBaseline='top';g.fillText('pas '+(+step.toPrecision(6))+' (auto, pour lire les chiffres)',6,4)}
   // heures
   g.fillStyle=MUT;g.font='12px system-ui';g.textAlign='center';g.textBaseline='alphabetic';
@@ -537,9 +580,16 @@ function renderBigs(){
   el.innerHTML=L2.slice(0,40).map(t=>`<div class="${t.buy?'b':'s'}"><span>${hms(t.t)}</span><em>${t.buy?'Achat':'Vente'}</em><span>${fq(t.q)}</span><span>${fp(t.p)}</span><span>${fusd(t.p*t.q)}</span></div>`).join('');
 }
 
+function renderLiqs(){
+  const el=$('ll');if(!el)return;
+  if(S.ex!=='binancef'&&S.ex!=='bybit'){el.innerHTML='<p class="empty">Liquidations disponibles sur Binance Futures et Bybit Perp seulement.</p>';return}
+  if(!liqs.length){el.innerHTML='<p class="empty">En attente de la première liquidation…</p>';return}
+  el.innerHTML=liqs.slice(0,40).map(t=>`<div class="${t.long?'s':'b'}"><span>${hms(t.t)}</span><em>${t.long?'Longs':'Shorts'}</em><span>${fq(t.q)}</span><span>${fp(t.p)}</span><span>${fusd(t.p*t.q)}</span></div>`).join('');
+}
 function loop(){
   if(dirty){dirty=false;drawMain();drawSub();stats()}
   if(bigDirty){bigDirty=false;renderBigs()}
+  if(liqDirty){liqDirty=false;renderLiqs()}
   if(performance.now()-detT>400){detT=performance.now();renderDet()}
   requestAnimationFrame(loop);
 }
@@ -557,7 +607,7 @@ const stepTo=d=>{const i=clamp(MULTS.indexOf(S.mult)+d,0,MULTS.length-1);S.mult=
 $('sm').onclick=()=>stepTo(-1);$('sp').onclick=()=>stepTo(1);
 $('zm').onclick=()=>{S.zoom=clamp(Math.round(S.zoom/1.3),6,240);save();dirty=true};
 $('zp').onclick=()=>{S.zoom=clamp(Math.round(S.zoom*1.3),6,240);save();dirty=true};
-const SH=Object.assign({si:true,np:true,hvn:true,abs:true},S.show||{});S.show=SH;
+const SH=Object.assign({si:true,np:true,hvn:true,abs:true,liq:true},S.show||{});S.show=SH;
 document.querySelectorAll('#tg button').forEach(bt=>{const k=bt.dataset.k;const upd=()=>{bt.classList.toggle('on',!!SH[k]);bt.setAttribute('aria-pressed',SH[k]?'true':'false')};upd();bt.onclick=()=>{SH[k]=!SH[k];upd();save();dirty=true}});
 const cfgUpd=()=>{const h=document.querySelector('header'),c=!!S.col;h.classList.toggle('col',c);$('cfg').textContent=c?'Réglages ▾':'Réglages ▴';$('sum').textContent=S.sym.replace('USDT','')+' · '+S.tf+' · '+({binancef:'Binance F.',binance:'Binance',bybit:'Bybit',okx:'OKX'}[S.ex]||'');dirty=true};
 $('cfg').onclick=()=>{S.col=!S.col;save();cfgUpd()};cfgUpd();
@@ -576,7 +626,7 @@ mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',()=
 new ResizeObserver(()=>{dirty=true}).observe(mc);
 setInterval(saveNow,5000);
 /* mise à jour automatique : recharge la page quand une nouvelle version est en ligne */
-const VER='v18';
+const VER='v19';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(v\d+)'/);if(m&&m[1]!==VER){saveNow();location.replace(location.pathname+'?v='+m[1].slice(1))}}catch(e){}},120000);
 /* relance si le flux se fige (page mise en arrière-plan, réseau coupé) */
 const stale=()=>curKey&&Date.now()-lastMsg>30000;
