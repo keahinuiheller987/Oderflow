@@ -117,7 +117,7 @@ footer p{margin:0 0 6px}
 #dl .p{outline:1px solid var(--poc);border-radius:3px}
 #dl .d{text-align:right}
 </style>
-<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v16</small></h2><div id="dh"></div><div id="dl"></div></section>
+<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v17</small></h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
@@ -219,17 +219,17 @@ function feats(b){
   const mean=tot/Math.max(1,ag.size),st=[];
   for(const side of [1,0]){let run=[];const flush=()=>{if(run.length>=3)st.push({side,lo:run[0],hi:run[run.length-1]});run=[]};
     for(const l of ls){const c=ag.get(l);let ok;
-      if(side===1){const d=ag.get(l-1);ok=d&&d[0]>0&&c[1]>=IMB*d[0]&&c[1]>=mean*0.3}
-      else{const u=ag.get(l+1);ok=u&&u[1]>0&&c[0]>=IMB*u[1]&&c[0]>=mean*0.3}
+      if(side===1){const d=ag.get(l-1),o=d?d[0]:0;ok=c[1]>=mean*0.3&&(o>0?c[1]>=IMB*o:c[1]>=mean*0.6&&l>ls[0])}
+      else{const u=ag.get(l+1),o=u?u[1]:0;ok=c[0]>=mean*0.3&&(o>0?c[0]>=IMB*o:c[0]>=mean*0.6&&l<ls[ls.length-1])}
       if(ok){if(run.length&&run[run.length-1]!==l-1)flush();run.push(l)}else flush()}
     flush()}
   const ab=[],lowL=Math.round(b.l/step),hiL=Math.round(b.h/step),rng=hiL-lowL,cl=(b.c-b.l)/Math.max(1e-9,b.h-b.l);
   if(rng>=3){let bb=null,bs=null;
     for(const l of ls){const c=ag.get(l),pos=(l-lowL)/rng;
-      if(pos<=0.3&&c[0]>=2.5*mean&&c[0]>=1.5*c[1]&&cl>=0.5&&(!bb||c[0]>bb.v))bb={l,v:c[0],r:c[0]/mean,side:1};
-      if(pos>=0.7&&c[1]>=2.5*mean&&c[1]>=1.5*c[0]&&cl<=0.5&&(!bs||c[1]>bs.v))bs={l,v:c[1],r:c[1]/mean,side:0}}
+      if(pos<=0.35&&c[0]>=2.5*mean&&c[0]>=1.5*c[1]&&(!bb||c[0]>bb.v))bb={l,v:c[0],r:c[0]/mean,side:1};
+      if(pos>=0.65&&c[1]>=2.5*mean&&c[1]>=1.5*c[0]&&(!bs||c[1]>bs.v))bs={l,v:c[1],r:c[1]/mean,side:0}}
     if(bb)ab.push(bb);if(bs)ab.push(bs)}
-  b._k=key;b._f={poc,st,ab};return b._f;
+  b._k=key;b._f={poc,st,ab,cl};return b._f;
 }
 /* le prix revient-il sur la zone après s'en être éloigné ? */
 function touch(i,lo,hi){let left=false;for(let j=i+1;j<bars.length;j++){const o=bars[j].l<=hi&&bars[j].h>=lo;if(!o)left=true;else if(left)return j}return -1}
@@ -453,7 +453,7 @@ function drawMain(){
         g.globalAlpha=j<0?1:.45;g.fillStyle=z.side?'rgba(31,191,117,.16)':'rgba(240,70,79,.16)';g.fillRect(xs,y(zh),xe-xs,y(zl)-y(zh));
         g.fillStyle=col;g.fillRect(xs,ye-1.5,xe-xs,3);g.globalAlpha=1;
         if(j>=0){const c=bars[j].c;mark(xe,ye,z.side?c>=zl:c<=zh,col)}});
-      if(SH.abs&&i>=st)F.ab.forEach(a=>{const p=a.l*step;if(p<lo||p>hi)return;const r=clamp(5+Math.sqrt(a.r)*3,7,Math.max(8,cw*.45)),cx=xi(i)+cw/2,cy=y(p);
+      if(SH.abs&&i>=st)F.ab.forEach(a=>{const p=a.l*step;if(p<lo||p>hi)return;const nx=bars[i+1];if(!(a.side?(F.cl>=0.5||(nx&&nx.l>=p-step)):(F.cl<=0.5||(nx&&nx.h<=p+step))))return;const r=clamp(5+Math.sqrt(a.r)*3,7,Math.max(8,cw*.45)),cx=xi(i)+cw/2,cy=y(p);
         g.beginPath();g.arc(cx,cy,r,0,7);g.fillStyle=a.side?'rgba(31,191,117,.22)':'rgba(240,70,79,.22)';g.fill();g.strokeStyle=a.side?UP:DN;g.lineWidth=2;g.stroke();
         if(r>=11){g.fillStyle='#fff';g.font='700 11px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(fqc(a.v),cx,cy)}});
     }
@@ -564,7 +564,7 @@ mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',()=
 new ResizeObserver(()=>{dirty=true}).observe(mc);
 setInterval(saveNow,5000);
 /* mise à jour automatique : recharge la page quand une nouvelle version est en ligne */
-const VER='v16';
+const VER='v17';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(v\d+)'/);if(m&&m[1]!==VER){saveNow();location.replace(location.pathname+'?v='+m[1].slice(1))}}catch(e){}},120000);
 /* relance si le flux se fige (page mise en arrière-plan, réseau coupé) */
 const stale=()=>curKey&&Date.now()-lastMsg>30000;
