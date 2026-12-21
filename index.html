@@ -17,7 +17,10 @@
 html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
 body{padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{padding-top:calc(8px + env(safe-area-inset-top))!important}
-header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;background:var(--pan);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;background:var(--pan);border-bottom:1px solid var(--line)}
+#top{position:sticky;top:0;z-index:3}
+header.col>*:not(#st):not(#cfg):not(#sum):not(#live){display:none}
+#sum{display:none;font-size:14px;color:var(--ink);font-weight:600}header.col #sum{display:inline}
 select,button{font:inherit;font-size:16px;color:var(--ink);background:#1a222d;border:1px solid var(--line);border-radius:8px;height:40px;padding:0 8px}
 button{min-width:40px;cursor:pointer}
 button:focus-visible,select:focus-visible{outline:2px solid var(--cvd);outline-offset:1px}
@@ -32,6 +35,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--cvd);outline-o
 </style>
 </head>
 <body>
+<div id="top">
 <header>
   <select id="ex" aria-label="Exchange">
     <option value="binancef">Binance Futures</option>
@@ -55,6 +59,8 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--cvd);outline-o
     </select></div>
   <div class="grp" id="tg"><span>Niveaux</span><button data-k="si">Déséq.</button><button data-k="np">POC nus</button><button data-k="hvn">HVN</button><button data-k="abs">Absorp.</button></div>
   <button id="live">Direct</button>
+  <span id="sum"></span>
+  <button id="cfg" aria-label="Replier ou déplier les réglages">Réglages ▴</button>
   <div id="st"><i id="dot"></i><span id="stt">…</span></div>
 </header>
 
@@ -72,6 +78,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--cvd);outline-o
   <div><small>Volume bougie</small><b id="sV">–</b></div>
   <div><small>Acheteurs</small><b id="sB">–</b></div>
 </section>
+</div>
 
 <style>
 .cv{display:block;width:100%;touch-action:pan-y}
@@ -110,7 +117,7 @@ footer p{margin:0 0 6px}
 #dl .p{outline:1px solid var(--poc);border-radius:3px}
 #dl .d{text-align:right}
 </style>
-<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v15</small></h2><div id="dh"></div><div id="dl"></div></section>
+<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v16</small></h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
@@ -540,6 +547,9 @@ $('zm').onclick=()=>{S.zoom=clamp(Math.round(S.zoom/1.3),6,240);save();dirty=tru
 $('zp').onclick=()=>{S.zoom=clamp(Math.round(S.zoom*1.3),6,240);save();dirty=true};
 const SH=Object.assign({si:true,np:true,hvn:true,abs:true},S.show||{});S.show=SH;
 document.querySelectorAll('#tg button').forEach(bt=>{const k=bt.dataset.k;const upd=()=>{bt.classList.toggle('on',!!SH[k]);bt.setAttribute('aria-pressed',SH[k]?'true':'false')};upd();bt.onclick=()=>{SH[k]=!SH[k];upd();save();dirty=true}});
+const cfgUpd=()=>{const h=document.querySelector('header'),c=!!S.col;h.classList.toggle('col',c);$('cfg').textContent=c?'Réglages ▾':'Réglages ▴';$('sum').textContent=S.sym.replace('USDT','')+' · '+S.tf+' · '+({binancef:'Binance F.',binance:'Binance',bybit:'Bybit',okx:'OKX'}[S.ex]||'');dirty=true};
+$('cfg').onclick=()=>{S.col=!S.col;save();cfgUpd()};cfgUpd();
+['ex','sym','tf'].forEach(k=>$(k).addEventListener('change',cfgUpd));
 $('live').onclick=()=>{offset=0;sel=null;dirty=true};
 
 let px=null,po=0,moved=false;
@@ -554,7 +564,7 @@ mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',()=
 new ResizeObserver(()=>{dirty=true}).observe(mc);
 setInterval(saveNow,5000);
 /* mise à jour automatique : recharge la page quand une nouvelle version est en ligne */
-const VER='v15';
+const VER='v16';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(v\d+)'/);if(m&&m[1]!==VER){saveNow();location.replace(location.pathname+'?v='+m[1].slice(1))}}catch(e){}},120000);
 /* relance si le flux se fige (page mise en arrière-plan, réseau coupé) */
 const stale=()=>curKey&&Date.now()-lastMsg>30000;
