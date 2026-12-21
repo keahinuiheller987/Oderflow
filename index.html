@@ -26,6 +26,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--cvd);outline-o
 #st{display:flex;align-items:center;gap:6px;margin-left:auto;font-size:13px;color:var(--mut)}
 #dot{width:9px;height:9px;border-radius:50%;background:#666}
 #dot.ok{background:var(--up)}#dot.wait{background:var(--poc)}
+#tg button{font-size:14px;padding:0 9px;color:var(--mut)}#tg button.on{background:#1d3550;border-color:#4aa3ff;color:var(--ink)}
 #live{display:none;background:var(--cvd);border-color:var(--cvd);color:#fff}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -52,6 +53,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--cvd);outline-o
       <option value="25000">25 k$</option><option value="50000">50 k$</option><option value="100000">100 k$</option>
       <option value="250000">250 k$</option><option value="500000">500 k$</option><option value="1000000">1 M$</option>
     </select></div>
+  <div class="grp" id="tg"><span>Niveaux</span><button data-k="si">Déséq.</button><button data-k="np">POC nus</button><button data-k="hvn">HVN</button><button data-k="abs">Absorp.</button></div>
   <button id="live">Direct</button>
   <div id="st"><i id="dot"></i><span id="stt">…</span></div>
 </header>
@@ -108,12 +110,13 @@ footer p{margin:0 0 6px}
 #dl .p{outline:1px solid var(--poc);border-radius:3px}
 #dl .d{text-align:right}
 </style>
-<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v13</small></h2><div id="dh"></div><div id="dl"></div></section>
+<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v14</small></h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
 </section>
 <footer>
+  <p>Niveaux (boutons en haut) : <b style="color:var(--up)">bande verte</b> = déséquilibres acheteurs empilés (3 niveaux ou plus, support possible), <b style="color:var(--dn)">bande rouge</b> = déséquilibres vendeurs empilés (résistance possible). Le trait s'arrête quand le prix revient dessus : point de couleur = la zone a tenu, croix grise = elle a cassé. Pointillés jaunes = POC nus (POC d'une bougie jamais revisité). Bandes orange = zones HVN (gros volume de la séance). Cercles = absorption : grosses ventes encaissées en bas d'une bougie qui remonte (vert), ou gros achats encaissés en haut d'une bougie qui redescend (rouge).</p>
   <p>Le panneau « Footprint de la bougie » montre en grand la bougie en cours, ou celle que tu touches : ventes à gauche, achats à droite, delta à droite. Ligne jaune = POC.</p>
   <p>Footprint : à gauche les ventes agressives, à droite les achats agressifs. Chiffres en gras = déséquilibre diagonal ×3. Cadre jaune = POC de la bougie. Profil de volume à droite (jaune = POC, plus clair = value area 70 %).</p>
   <p>Le footprint est enregistré sur ton téléphone (400 bougies par paire et unité de temps) et rechargé à la réouverture. Les moments où la page était fermée n'ont que le volume et le delta, sans le détail par prix. Bulles (ou petits traits au bord des bougies en footprint) = gros ordres. Glisse le graphique pour remonter, touche une bougie pour voir ses chiffres.</p>
@@ -200,6 +203,29 @@ function addTrade(t,p,q,buy){
   if(p*q>=S.big){const g={t,p,q,buy};bigs.unshift(g);if(bigs.length>100)bigs.pop();b.bg.push(g);bigDirty=true}
   dirty=true;saveDirty=true;
 }
+/* ---------- niveaux : déséquilibres empilés, POC nus, absorption ---------- */
+function feats(b){
+  const key=S.mult+'|'+b.lv.size+'|'+(b.buy+b.sell).toFixed(4)+'|'+b.h+'|'+b.l+'|'+b.c;
+  if(b._k===key)return b._f;
+  const step=base*S.mult,ag=agg(b.lv),ls=[...ag.keys()].sort((a,c)=>a-c);
+  let mx=0,poc=null,tot=0;ag.forEach((c,l)=>{const t=c[0]+c[1];tot+=t;if(t>mx){mx=t;poc=l}});
+  const mean=tot/Math.max(1,ag.size),st=[];
+  for(const side of [1,0]){let run=[];const flush=()=>{if(run.length>=3)st.push({side,lo:run[0],hi:run[run.length-1]});run=[]};
+    for(const l of ls){const c=ag.get(l);let ok;
+      if(side===1){const d=ag.get(l-1);ok=d&&d[0]>0&&c[1]>=IMB*d[0]&&c[1]>=mean*0.3}
+      else{const u=ag.get(l+1);ok=u&&u[1]>0&&c[0]>=IMB*u[1]&&c[0]>=mean*0.3}
+      if(ok){if(run.length&&run[run.length-1]!==l-1)flush();run.push(l)}else flush()}
+    flush()}
+  const ab=[],lowL=Math.round(b.l/step),hiL=Math.round(b.h/step),rng=hiL-lowL,cl=(b.c-b.l)/Math.max(1e-9,b.h-b.l);
+  if(rng>=3){let bb=null,bs=null;
+    for(const l of ls){const c=ag.get(l),pos=(l-lowL)/rng;
+      if(pos<=0.3&&c[0]>=2.5*mean&&c[0]>=1.5*c[1]&&cl>=0.5&&(!bb||c[0]>bb.v))bb={l,v:c[0],r:c[0]/mean,side:1};
+      if(pos>=0.7&&c[1]>=2.5*mean&&c[1]>=1.5*c[0]&&cl<=0.5&&(!bs||c[1]>bs.v))bs={l,v:c[1],r:c[1]/mean,side:0}}
+    if(bb)ab.push(bb);if(bs)ab.push(bs)}
+  b._k=key;b._f={poc,st,ab};return b._f;
+}
+/* le prix revient-il sur la zone après s'en être éloigné ? */
+function touch(i,lo,hi){let left=false;for(let j=i+1;j<bars.length;j++){const o=bars[j].l<=hi&&bars[j].h>=lo;if(!o)left=true;else if(left)return j}return -1}
 function agg(m){const o=new Map();m.forEach((c,k)=>{const l=Math.round(k/S.mult);let a=o.get(l);if(!a)o.set(l,a=[0,0]);if(Array.isArray(c)){a[0]+=c[0];a[1]+=c[1]}else a[0]+=c});return o}
 
 async function start(){
@@ -348,6 +374,15 @@ function drawMain(){
       if(up>=dn){i1++;acc+=up}else{i0--;acc+=dn}
     }
     const PW=PG,va0=lv[i0],va1=lv[i1];
+    if(SH.hvn){
+      const sm=l=>{let v=0;for(let d=-2;d<=2;d++){const a=pa.get(l+d);v+=a?a[0]:0}return v};
+      const cand=lv.map(l=>({l,v:sm(l)})).sort((a,b)=>b.v-a.v),pk=[],sep=Math.max(4,Math.round(lv.length/12));
+      for(const c of cand){if(pk.length>=4||c.v<cand[0].v*0.5)break;if(pk.every(p=>Math.abs(p.l-c.l)>=sep))pk.push(c)}
+      g.font='600 11px system-ui';g.textAlign='left';g.textBaseline='bottom';
+      pk.forEach(p=>{const pr=p.l*step;if(pr<lo||pr>hi)return;const y1=y(pr+step*1.5),y2=y(pr-step*1.5);
+        g.fillStyle='rgba(245,160,60,.11)';g.fillRect(0,y1,pb,y2-y1);g.fillStyle='rgba(245,160,60,.5)';g.fillRect(0,y1,pb,1);g.fillRect(0,y2-1,pb,1);
+        g.fillStyle='rgba(245,170,80,.95)';g.fillText('HVN '+Math.round(p.v/cand[0].v*100)+' %',4,y1-1)});
+    }
     lv.forEach(l=>{const pr=l*step;if(pr<lo-step||pr>hi+step)return;const v=pa.get(l)[0],w=v/mx*PW;
       g.fillStyle=l===pk?'rgba(245,197,66,.6)':(l>=va0&&l<=va1)?'rgba(139,152,168,.32)':'rgba(139,152,168,.15)';
       g.fillRect(pw-w,y(pr+step/2),w,Math.max(1,rh-(rh>3?1:0)))});
@@ -396,6 +431,26 @@ function drawMain(){
       g.strokeStyle=t.buy?UP:DN;g.lineWidth=1;g.stroke();
     });
   });
+
+  // niveaux
+  if(SH.si||SH.np||SH.abs){
+    const end=st+vis.length,xi=k=>pb-(end-k)*cw,from=Math.max(0,st-150);
+    g.save();g.beginPath();g.rect(0,0,pb,ph);g.clip();
+    const mark=(x,yy,ok,col)=>{if(ok){g.fillStyle=col;g.beginPath();g.arc(x,yy,4,0,7);g.fill()}else{g.strokeStyle=MUT;g.lineWidth=2;g.beginPath();g.moveTo(x-4,yy-4);g.lineTo(x+4,yy+4);g.moveTo(x+4,yy-4);g.lineTo(x-4,yy+4);g.stroke()}};
+    for(let i=from;i<end;i++){const b=bars[i];if(!b.lv||!b.lv.size)continue;const F=feats(b),xs=Math.max(0,xi(i)+cw*.5);
+      if(SH.np&&F.poc!==null&&i<bars.length-1){const p=F.poc*step;if(p>=lo&&p<=hi){const j=touch(i,p,p),xe=j<0?pb:xi(j)+cw*.5;
+        if(xe>0){g.strokeStyle=j<0?'rgba(245,197,66,.95)':'rgba(245,197,66,.35)';g.lineWidth=1.5;g.setLineDash([4,3]);g.beginPath();g.moveTo(xs,Math.round(y(p))+.5);g.lineTo(xe,Math.round(y(p))+.5);g.stroke();g.setLineDash([])}}}
+      if(SH.si)F.st.forEach(z=>{const zl=(z.lo-.5)*step,zh=(z.hi+.5)*step;if(zh<lo||zl>hi)return;
+        const j=touch(i,zl,zh),xe=j<0?pb:xi(j)+cw*.5;if(xe<=0)return;const col=z.side?UP:DN,ye=z.side?y(zh):y(zl);
+        g.globalAlpha=j<0?1:.45;g.fillStyle=z.side?'rgba(31,191,117,.16)':'rgba(240,70,79,.16)';g.fillRect(xs,y(zh),xe-xs,y(zl)-y(zh));
+        g.fillStyle=col;g.fillRect(xs,ye-1.5,xe-xs,3);g.globalAlpha=1;
+        if(j>=0){const c=bars[j].c;mark(xe,ye,z.side?c>=zl:c<=zh,col)}});
+      if(SH.abs&&i>=st)F.ab.forEach(a=>{const p=a.l*step;if(p<lo||p>hi)return;const r=clamp(5+Math.sqrt(a.r)*3,7,Math.max(8,cw*.45)),cx=xi(i)+cw/2,cy=y(p);
+        g.beginPath();g.arc(cx,cy,r,0,7);g.fillStyle=a.side?'rgba(31,191,117,.22)':'rgba(240,70,79,.22)';g.fill();g.strokeStyle=a.side?UP:DN;g.lineWidth=2;g.stroke();
+        if(r>=11){g.fillStyle='#fff';g.font='700 11px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(fqc(a.v),cx,cy)}});
+    }
+    g.restore();
+  }
 
   // heures
   g.fillStyle=MUT;g.font='12px system-ui';g.textAlign='center';g.textBaseline='alphabetic';
@@ -482,6 +537,8 @@ const stepTo=d=>{const i=clamp(MULTS.indexOf(S.mult)+d,0,MULTS.length-1);S.mult=
 $('sm').onclick=()=>stepTo(-1);$('sp').onclick=()=>stepTo(1);
 $('zm').onclick=()=>{S.zoom=clamp(Math.round(S.zoom/1.3),6,240);save();dirty=true};
 $('zp').onclick=()=>{S.zoom=clamp(Math.round(S.zoom*1.3),6,240);save();dirty=true};
+const SH=Object.assign({si:true,np:true,hvn:true,abs:true},S.show||{});S.show=SH;
+document.querySelectorAll('#tg button').forEach(bt=>{const k=bt.dataset.k;const upd=()=>{bt.classList.toggle('on',!!SH[k]);bt.setAttribute('aria-pressed',SH[k]?'true':'false')};upd();bt.onclick=()=>{SH[k]=!SH[k];upd();save();dirty=true}});
 $('live').onclick=()=>{offset=0;sel=null;dirty=true};
 
 let px=null,po=0,moved=false;
@@ -496,7 +553,7 @@ mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',()=
 new ResizeObserver(()=>{dirty=true}).observe(mc);
 setInterval(saveNow,5000);
 /* mise à jour automatique : recharge la page quand une nouvelle version est en ligne */
-const VER='v13';
+const VER='v14';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(v\d+)'/);if(m&&m[1]!==VER){saveNow();location.replace(location.pathname+'?v='+m[1].slice(1))}}catch(e){}},120000);
 /* relance si le flux se fige (page mise en arrière-plan, réseau coupé) */
 const stale=()=>curKey&&Date.now()-lastMsg>30000;
