@@ -86,11 +86,29 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--cvd);outline-o
 footer{color:var(--mut);font-size:13px;padding:12px 10px 24px;max-width:70ch}
 footer p{margin:0 0 6px}
 </style>
+<style>
+#det{padding:12px 10px 4px;border-top:1px solid var(--line)}
+#det h2{font-size:16px;margin:0 0 2px}
+#dh{color:var(--mut);font-size:13px;margin-bottom:8px}
+#dl{display:grid;gap:1px;font-variant-numeric:tabular-nums;font-size:14px}
+#dl .r{display:grid;grid-template-columns:5.2em minmax(0,1fr) minmax(0,1fr) 4.6em;gap:6px;align-items:center;height:22px}
+#dl .r>span:first-child{color:var(--mut)}
+#dl .bar{position:relative;height:18px;display:flex;align-items:center}
+#dl .bar i{position:absolute;top:0;bottom:0;border-radius:3px}
+#dl .s{justify-content:flex-end}#dl .s i{right:0;background:rgba(240,70,79,.45)}
+#dl .b i{left:0;background:rgba(31,191,117,.45)}
+#dl .bar b{position:relative;font-weight:400;padding:0 5px}
+#dl .s b.x{color:#ff9aa0;font-weight:700}#dl .b b.x{color:#7dffbf;font-weight:700}
+#dl .p{outline:1px solid var(--poc);border-radius:3px}
+#dl .d{text-align:right}
+</style>
+<section id="det"><h2>Footprint de la bougie</h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
 </section>
 <footer>
+  <p>Le panneau « Footprint de la bougie » montre en grand la bougie en cours, ou celle que tu touches : ventes à gauche, achats à droite, delta à droite. Ligne jaune = POC.</p>
   <p>Footprint : à gauche les ventes agressives, à droite les achats agressifs. Chiffres en gras = déséquilibre diagonal ×3. Cadre jaune = POC de la bougie. Profil de volume à droite (jaune = POC, plus clair = value area 70 %).</p>
   <p>Le footprint est enregistré sur ton téléphone (400 bougies par paire et unité de temps) et rechargé à la réouverture. Les moments où la page était fermée n'ont que le volume et le delta, sans le détail par prix. Bulles = gros ordres. Glisse le graphique pour remonter, touche une bougie pour voir ses chiffres.</p>
   <p>Données publiques des exchanges. Outil d'étude, pas un conseil financier.</p>
@@ -108,13 +126,13 @@ const save=()=>{try{localStorage.setItem('of-set',JSON.stringify(S))}catch(e){}}
 const TFMS={'1m':60e3,'5m':300e3,'15m':900e3};
 const BYTF={'1m':'1','5m':'5','15m':'15'};
 const EX={
-  binance:{ws:s=>`wss://stream.binance.com:9443/ws/${s.toLowerCase()}@aggTrade`,kl:(s,tf)=>`https://api.binance.com/api/v3/klines?symbol=${s}&interval=${tf}&limit=300`},
-  binancef:{ws:s=>`wss://fstream.binance.com/ws/${s.toLowerCase()}@aggTrade`,kl:(s,tf)=>`https://fapi.binance.com/fapi/v1/klines?symbol=${s}&interval=${tf}&limit=300`},
+  binance:{rest:s=>`https://api.binance.com/api/v3/aggTrades?symbol=${s}`,ws:s=>`wss://stream.binance.com:9443/ws/${s.toLowerCase()}@aggTrade`,kl:(s,tf)=>`https://api.binance.com/api/v3/klines?symbol=${s}&interval=${tf}&limit=300`},
+  binancef:{rest:s=>`https://fapi.binance.com/fapi/v1/aggTrades?symbol=${s}`,ws:s=>`wss://fstream.binance.com/market/ws/${s.toLowerCase()}@aggTrade`,kl:(s,tf)=>`https://fapi.binance.com/fapi/v1/klines?symbol=${s}&interval=${tf}&limit=300`},
   bybit:{ws:()=>'wss://stream.bybit.com/v5/public/linear',kl:(s,tf)=>`https://api.bybit.com/v5/market/kline?category=linear&symbol=${s}&interval=${BYTF[tf]}&limit=300`},
   okx:{ws:()=>'wss://ws.okx.com:8443/ws/v5/public',kl:(s,tf)=>`https://www.okx.com/api/v5/market/candles?instId=${okxId(s)}&bar=${tf}&limit=300`}
 };
 const okxId=s=>s.replace(/USDT$/,'')+'-USDT';
-let fails=0,gotData=false,curKey=null,saveDirty=false;
+let fails=0,gotData=false,curKey=null,saveDirty=false,lastId=0,pollT=null,watchT=null,detT=0;
 /* ---------- mémoire (IndexedDB) ---------- */
 const DB={p:null,
   open(){return this.p||(this.p=new Promise((res,rej)=>{try{const r=indexedDB.open('orderflow',1);r.onupgradeneeded=()=>r.result.createObjectStore('bars');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}))},
@@ -181,7 +199,7 @@ async function start(){
   saveNow();curKey=null;
   const my=++gen;
   try{ws&&ws.close()}catch(e){}
-  clearInterval(ping);
+  clearInterval(ping);clearTimeout(pollT);clearTimeout(watchT);lastId=0;
   bars=[];prof=new Map();bigs=[];base=0;last=0;offset=0;sel=null;bigDirty=dirty=true;
   status('Chargement…','wait');
   try{
@@ -201,14 +219,69 @@ async function start(){
   if(my!==gen)return;
   curKey=keyOf();bigDirty=dirty=true;
   if(n)status(n+' bougies footprint rechargées','wait');
+  await backfill(my);
+  if(my!==gen)return;
   fails=0;gotData=false;connect(my);
+}
+function rebuild(){
+  prof=new Map();bars.forEach(b=>b.lv&&b.lv.forEach((c,k)=>prof.set(k,(prof.get(k)||0)+c[0]+c[1])));
+  bigs=bars.flatMap(b=>b.bg).sort((a,b)=>b.t-a.t).slice(0,100);bigDirty=dirty=true;
+}
+/* footprint des dernières bougies, depuis l'historique des transactions (Binance) */
+async function backfill(my){
+  const R=EX[S.ex].rest;if(!R||!bars.length||!base)return;
+  const tf=TFMS[S.tf],want=Date.now()-({'1m':12,'5m':6,'15m':3}[S.tf])*tf,MAX=40,all=[];let from=null;
+  for(let i=0;i<MAX;i++){
+    status('Footprint '+Math.round(i/MAX*100)+' %','wait');
+    let j;try{j=await (await fetch(R(S.sym)+'&limit=1000'+(from!==null?'&fromId='+from:''))).json()}catch(e){break}
+    if(my!==gen)return;
+    if(!Array.isArray(j)||!j.length)break;
+    all.push(j);
+    if(j[0].T<=want||j[0].a<=0)break;
+    from=Math.max(0,j[0].a-1000);
+  }
+  const tr=all.flat().sort((x,y)=>x.a-y.a);if(!tr.length)return;
+  const first=Math.floor(tr[0].T/tf)*tf+tf,m=new Map(bars.map(b=>[b.t,b])),done=new Set();
+  let prevA=-1;
+  for(const x of tr){
+    if(x.a===prevA)continue;prevA=x.a;
+    const t=+x.T;if(t<first)continue;
+    const bt=Math.floor(t/tf)*tf,p=+x.p,q=+x.q,buy=!x.m;let b=m.get(bt);
+    if(!b){if(bt<bars[bars.length-1].t)continue;b={t:bt,o:p,h:p,l:p,c:p,buy:0,sell:0,lv:new Map(),bg:[]};bars.push(b);m.set(bt,b)}
+    if(!done.has(bt)){done.add(bt);b.lv=new Map();b.bg=[];b.buy=0;b.sell=0;b.nd=false;b.o=b.h=b.l=p}
+    b.h=Math.max(b.h,p);b.l=Math.min(b.l,p);b.c=p;if(buy)b.buy+=q;else b.sell+=q;
+    const k=Math.round(p/base);let c=b.lv.get(k);if(!c)b.lv.set(k,c=[0,0]);c[buy?1:0]+=q;
+    if(p*q>=S.big)b.bg.push({t,p,q,buy});
+  }
+  lastId=tr[tr.length-1].a;last=bars[bars.length-1].c;
+  rebuild();saveDirty=true;
+}
+/* secours : si le flux en direct ne transmet rien, on interroge l'historique toutes les 1,5 s */
+function startPoll(my){
+  const R=EX[S.ex].rest;
+  const tick=async()=>{
+    if(my!==gen)return;
+    try{
+      const j=await (await fetch(R(S.sym)+'&limit=1000'+(lastId?'&fromId='+(lastId+1):''))).json();
+      if(my!==gen)return;
+      if(Array.isArray(j)){
+        if(!lastId){if(j.length)lastId=j[j.length-1].a}
+        else j.forEach(x=>{if(x.a>lastId){lastId=x.a;addTrade(+x.T,+x.p,+x.q,!x.m)}});
+        gotData=true;status('Direct (secours)','ok');
+      }
+    }catch(e){status('Reconnexion…','wait')}
+    pollT=setTimeout(tick,1500);
+  };
+  tick();
 }
 function connect(my){
   let s;
   try{s=new WebSocket(EX[S.ex].ws(S.sym))}catch(e){status('Connexion impossible','');return}
   ws=s;
   s.onopen=()=>{
-    if(my!==gen)return;status('Direct','ok');
+    if(my!==gen)return;status('Connecté…','wait');
+    clearTimeout(watchT);
+    if(EX[S.ex].rest)watchT=setTimeout(()=>{if(my===gen&&!gotData){try{s.onclose=null;s.close()}catch(e){}startPoll(my)}},8000);
     if(S.ex==='bybit'){s.send(JSON.stringify({op:'subscribe',args:['publicTrade.'+S.sym]}));clearInterval(ping);ping=setInterval(()=>{try{s.send('{"op":"ping"}')}catch(e){}},20000)}
     if(S.ex==='okx'){s.send(JSON.stringify({op:'subscribe',args:[{channel:'trades',instId:okxId(S.sym)}]}));clearInterval(ping);ping=setInterval(()=>{try{s.send('ping')}catch(e){}},25000)}
   };
@@ -216,7 +289,7 @@ function connect(my){
     if(my!==gen)return;
     let m;try{m=JSON.parse(e.data)}catch(_){return}
     if(!gotData){gotData=true;fails=0;status('Direct','ok')}
-    if(m.e==='aggTrade')addTrade(+m.T,+m.p,+m.q,!m.m);
+    if(m.e==='aggTrade'){if(m.a<=lastId)return;lastId=m.a;addTrade(+m.T,+m.p,+m.q,!m.m)}
     else if(m.arg&&m.arg.channel==='trades'&&Array.isArray(m.data))m.data.forEach(d=>addTrade(+d.ts,+d.px,+d.sz,d.side==='buy'));
     else if(m.topic&&Array.isArray(m.data))m.data.forEach(d=>addTrade(+d.T,+d.p,+d.v,d.S==='Buy'));
   };
@@ -278,10 +351,10 @@ function drawMain(){
   vis.forEach((b,i)=>{
     const xl=x0(i),xc=xl+cw/2,up=b.c>=b.o;
     if(sel===b.t){g.fillStyle='rgba(255,255,255,.06)';g.fillRect(xl,0,cw,ph)}
-    if(b.lv&&b.lv.size&&cw>=34&&rh>=2){
+    if(b.lv&&b.lv.size&&rh>=1.5){const nar=cw<34;
       const ag=agg(b.lv);let mx=0,pk=null;
       ag.forEach((c,l)=>{const t=c[0]+c[1];if(t>mx){mx=t;pk=l}});
-      const cx=xl+6,cwid=cw-9,half=cwid/2,hh=Math.max(1,rh-(rh>4?1:0)),txt=rh>=11&&cw>=60,fs=Math.min(12,Math.floor(rh-2));
+      const cx=nar?xl+1:xl+6,cwid=nar?Math.max(2,cw-2):cw-9,half=cwid/2,hh=Math.max(1,rh-(rh>4?1:0)),txt=rh>=11&&cw>=60,fs=Math.min(12,Math.floor(rh-2));
       ag.forEach((c,l)=>{
         const yt=y(l*step+step/2);
         g.fillStyle=`rgba(240,70,79,${.1+.75*c[0]/mx})`;g.fillRect(cx,yt,half-.5,hh);
@@ -294,9 +367,10 @@ function drawMain(){
           g.font=(bi?'700 ':'')+fs+'px system-ui';g.fillStyle=bi?'#7dffbf':INK;g.textAlign='left';g.fillText(fq(c[1]),cx+half+3,ym);
         }
       });
-      if(pk!==null){g.strokeStyle=POC;g.lineWidth=1;g.strokeRect(cx+.5,y(pk*step+step/2)+.5,cwid-1,Math.max(1,hh-1))}
+      if(nar){g.fillStyle=up?UP:DN;g.fillRect(xc-.5,y(b.h),1,Math.max(1,y(b.l)-y(b.h)))}
+      else{if(pk!==null){g.strokeStyle=POC;g.lineWidth=1;g.strokeRect(cx+.5,y(pk*step+step/2)+.5,cwid-1,Math.max(1,hh-1))}
       g.fillStyle=up?UP:DN;g.fillRect(xl+2,y(b.h),1,Math.max(1,y(b.l)-y(b.h)));
-      g.fillRect(xl+1,Math.min(y(b.o),y(b.c)),3,Math.max(1,Math.abs(y(b.o)-y(b.c))));
+      g.fillRect(xl+1,Math.min(y(b.o),y(b.c)),3,Math.max(1,Math.abs(y(b.o)-y(b.c))));}
     }else{
       g.strokeStyle=g.fillStyle=up?UP:DN;g.lineWidth=1;
       g.beginPath();g.moveTo(Math.round(xc)+.5,y(b.h));g.lineTo(Math.round(xc)+.5,y(b.l));g.stroke();
@@ -354,6 +428,20 @@ function stats(){
   $('sB').textContent=b.nd||!v?'n/d':Math.round(b.buy/v*100)+' %';
 }
 
+function renderDet(){
+  const b=(sel!==null&&bars.find(x=>x.t===sel))||bars[bars.length-1],dh=$('dh'),dl=$('dl');
+  if(!b||!base){dh.textContent='';dl.innerHTML='';return}
+  const lab=hm(b.t)+(sel===null?' (en cours)':'');
+  if(!b.lv||!b.lv.size){dh.textContent=lab+' : pas de détail par prix pour cette bougie (page fermée à ce moment). Touche une bougie plus récente.';dl.innerHTML='';return}
+  let mu=S.mult,ag;
+  for(const m of MULTS.filter(v=>v>=S.mult)){mu=m;ag=new Map();b.lv.forEach((c,k)=>{const l=Math.round(k/m);let a=ag.get(l);if(!a)ag.set(l,a=[0,0]);a[0]+=c[0];a[1]+=c[1]});if(ag.size<=40)break}
+  const step=base*mu,lv=[...ag.keys()].sort((a,b)=>b-a);let mx=0,pk=null;
+  ag.forEach((c,l)=>{const t=c[0]+c[1];if(t>mx){mx=t;pk=l}});
+  const d=b.buy-b.sell;
+  dh.textContent=lab+' · pas '+(+step.toPrecision(6))+' · delta '+(d>=0?'+':'')+fq(d)+' · touche une bougie pour la voir';
+  dl.innerHTML=lv.map(l=>{const c=ag.get(l),bl=ag.get(l-1),ab=ag.get(l+1),bi=bl&&bl[0]>0&&c[1]>=IMB*bl[0],si=ab&&ab[1]>0&&c[0]>=IMB*ab[1],dd=c[1]-c[0];
+    return `<div class="r${l===pk?' p':''}"><span>${(l*step).toFixed(Math.max(0,decs(step)))}</span><span class="bar s"><i style="width:${(c[0]/mx*100).toFixed(1)}%"></i><b class="${si?'x':''}">${fq(c[0])}</b></span><span class="bar b"><i style="width:${(c[1]/mx*100).toFixed(1)}%"></i><b class="${bi?'x':''}">${fq(c[1])}</b></span><span class="d" style="color:${dd>=0?UP:DN}">${dd>=0?'+':''}${fq(dd)}</span></div>`}).join('');
+}
 function renderBigs(){
   const el=$('bl');
   if(!bigs.length){el.innerHTML='<p class="empty">En attente du premier gros ordre…</p>';return}
@@ -363,6 +451,7 @@ function renderBigs(){
 function loop(){
   if(dirty){dirty=false;drawMain();drawSub();stats()}
   if(bigDirty){bigDirty=false;renderBigs()}
+  if(performance.now()-detT>400){detT=performance.now();renderDet()}
   requestAnimationFrame(loop);
 }
 
