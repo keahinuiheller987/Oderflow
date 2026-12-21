@@ -110,7 +110,7 @@ footer p{margin:0 0 6px}
 #dl .p{outline:1px solid var(--poc);border-radius:3px}
 #dl .d{text-align:right}
 </style>
-<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v14</small></h2><div id="dh"></div><div id="dl"></div></section>
+<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v15</small></h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
@@ -379,9 +379,10 @@ function drawMain(){
       const cand=lv.map(l=>({l,v:sm(l)})).sort((a,b)=>b.v-a.v),pk=[],sep=Math.max(4,Math.round(lv.length/12));
       for(const c of cand){if(pk.length>=4||c.v<cand[0].v*0.5)break;if(pk.every(p=>Math.abs(p.l-c.l)>=sep))pk.push(c)}
       g.font='600 11px system-ui';g.textAlign='left';g.textBaseline='bottom';
-      pk.forEach(p=>{const pr=p.l*step;if(pr<lo||pr>hi)return;const y1=y(pr+step*1.5),y2=y(pr-step*1.5);
-        g.fillStyle='rgba(245,160,60,.11)';g.fillRect(0,y1,pb,y2-y1);g.fillStyle='rgba(245,160,60,.5)';g.fillRect(0,y1,pb,1);g.fillRect(0,y2-1,pb,1);
-        g.fillStyle='rgba(245,170,80,.95)';g.fillText('HVN '+Math.round(p.v/cand[0].v*100)+' %',4,y1-1)});
+      g.textAlign='right';
+      pk.forEach(p=>{const pr=p.l*step;if(pr<lo||pr>hi)return;const yc=y(pr),hh=Math.min(Math.max(rh*1.2,4),10);
+        g.fillStyle='rgba(245,160,60,.16)';g.fillRect(0,yc-hh/2,pb,hh);g.fillStyle='rgba(245,160,60,.7)';g.fillRect(0,Math.round(yc)-.5,pb,1);
+        g.fillStyle='rgba(245,170,80,1)';g.fillText('HVN '+Math.round(p.v/cand[0].v*100)+' %',pb+PG,yc-hh/2-1)});
     }
     lv.forEach(l=>{const pr=l*step;if(pr<lo-step||pr>hi+step)return;const v=pa.get(l)[0],w=v/mx*PW;
       g.fillStyle=l===pk?'rgba(245,197,66,.6)':(l>=va0&&l<=va1)?'rgba(139,152,168,.32)':'rgba(139,152,168,.15)';
@@ -553,7 +554,7 @@ mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',()=
 new ResizeObserver(()=>{dirty=true}).observe(mc);
 setInterval(saveNow,5000);
 /* mise à jour automatique : recharge la page quand une nouvelle version est en ligne */
-const VER='v14';
+const VER='v15';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(v\d+)'/);if(m&&m[1]!==VER){saveNow();location.replace(location.pathname+'?v='+m[1].slice(1))}}catch(e){}},120000);
 /* relance si le flux se fige (page mise en arrière-plan, réseau coupé) */
 const stale=()=>curKey&&Date.now()-lastMsg>30000;
