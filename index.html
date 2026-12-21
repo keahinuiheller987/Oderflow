@@ -102,7 +102,7 @@ footer p{margin:0 0 6px}
 #dl .p{outline:1px solid var(--poc);border-radius:3px}
 #dl .d{text-align:right}
 </style>
-<section id="det"><h2>Footprint de la bougie</h2><div id="dh"></div><div id="dl"></div></section>
+<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v5</small></h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
@@ -132,7 +132,7 @@ const EX={
   okx:{ws:()=>'wss://ws.okx.com:8443/ws/v5/public',kl:(s,tf)=>`https://www.okx.com/api/v5/market/candles?instId=${okxId(s)}&bar=${tf}&limit=300`}
 };
 const okxId=s=>s.replace(/USDT$/,'')+'-USDT';
-let fails=0,gotData=false,curKey=null,saveDirty=false,lastId=0,pollT=null,watchT=null,detT=0;
+let fails=0,gotData=false,curKey=null,saveDirty=false,lastId=0,pollT=null,watchT=null,detT=0,lastMsg=Date.now();
 /* ---------- mémoire (IndexedDB) ---------- */
 const DB={p:null,
   open(){return this.p||(this.p=new Promise((res,rej)=>{try{const r=indexedDB.open('orderflow',1);r.onupgradeneeded=()=>r.result.createObjectStore('bars');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}))},
@@ -178,6 +178,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function setBase(p){if(!base&&p>0)base=Math.pow(10,Math.floor(Math.log10(p))-4)}
 function addTrade(t,p,q,buy){
   if(!(p>0)||!(q>0))return;
+  lastMsg=Date.now();
   setBase(p);last=p;
   const tf=TFMS[S.tf],bt=Math.floor(t/tf)*tf;
   let b=bars[bars.length-1];
@@ -481,8 +482,12 @@ mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',()=
 
 new ResizeObserver(()=>{dirty=true}).observe(mc);
 setInterval(saveNow,5000);
+/* relance si le flux se fige (page mise en arrière-plan, réseau coupé) */
+const stale=()=>curKey&&Date.now()-lastMsg>30000;
+setInterval(()=>{if(document.visibilityState==='visible'&&stale()){lastMsg=Date.now();start()}},5000);
+addEventListener('pageshow',e=>{if(e.persisted){lastMsg=0;}});
 addEventListener('pagehide',saveNow);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow();else if(Date.now()-lastMsg>10000){lastMsg=Date.now();start()}});
 $('clr').onclick=async()=>{if(!confirm('Effacer le footprint enregistré pour '+S.sym+' ('+S.ex+', '+S.tf+') ?'))return;curKey=null;await DB.del(keyOf());start()};
 setInterval(()=>{$('sv').textContent=base?(+(base*S.mult).toPrecision(6)).toString():'×'+S.mult},500);
 syncUI();start();requestAnimationFrame(loop);
