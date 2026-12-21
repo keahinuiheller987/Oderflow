@@ -74,6 +74,17 @@ h2{font-size:16px;margin:18px 0 8px}
 .counts{display:flex;gap:12px;font-size:14px;font-variant-numeric:tabular-nums;flex-wrap:wrap}
 .ok{color:var(--up)}.ko{color:var(--dn)}.ex{color:var(--mut)}
 </style>
+<style>
+.cv{display:block;width:100%;background:var(--pan);border-radius:12px}
+#live{height:280px;margin-top:10px}
+.lg{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--mut);margin:6px 2px 0}
+.lg i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.det{grid-column:1/-1}.det canvas{height:200px;margin-top:6px}.det p{margin:6px 0 0;font-size:13px;color:var(--mut)}
+.it{cursor:pointer}
+</style>
+<h2>En direct</h2>
+<canvas id="live" class="cv" aria-label="Graphique en direct des bougies, zones et tests en cours"></canvas>
+<div class="lg"><span><i style="background:#1fbf75"></i>Déséq. acheteurs</span><span><i style="background:#f0464f"></i>Déséq. vendeurs</span><span><i style="background:#f5c542"></i>POC nu</span><span><i style="background:#f5a03c"></i>HVN</span><span><i style="background:#e6edf3"></i>Entrée</span><span><i style="background:repeating-linear-gradient(90deg,#1fbf75 0 4px,transparent 4px 7px)"></i>Cible</span><span><i style="background:repeating-linear-gradient(90deg,#f0464f 0 4px,transparent 4px 7px)"></i>Stop</span></div>
 <h2>Taux de réussite</h2>
 <p class="mut" id="scope"></p>
 <section id="cards"></section>
@@ -104,14 +115,16 @@ footer p{margin:0 0 8px}
 #acts{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
 </style>
 <h2>Journal</h2>
+<p class="mut">Touche un test pour voir son graphique.</p>
 <section id="log"><p class="mut">En attente du premier test…</p></section>
 
 <div id="acts"><button id="csv">Copier le journal (CSV)</button><button id="clr">Effacer le journal</button><span class="mut" id="msg"></span></div>
 
 <footer>
-  <p><b>Rebond sur absorption</b> : sur une zone HVN ou un POC nu, une grosse vente (ou un gros achat) agressive est encaissée et la bougie clôture dans l'autre sens. Validé si le prix avance de la cible avant de toucher le stop, placé derrière le niveau d'absorption.</p>
-  <p><b>Retest de zone</b> : le prix s'éloigne d'une zone (déséquilibres empilés, POC nu ou HVN), puis revient la toucher. Validé si la zone tient et que le prix repart de la cible. Raté si le prix traverse la zone de plus que le stop.</p>
-  <p><b>Cassure</b> : une bougie traverse une zone avec un delta fort (1,5 fois la moyenne des 20 dernières) dans le sens de la cassure. Validé si le prix continue de la cible. Raté s'il revient de l'autre côté de la zone.</p>
+  <p><b>Rebond sur absorption</b> : sur une zone HVN ou un POC nu, une grosse vente (ou un gros achat) agressive est encaissée et la bougie clôture dans l'autre sens. Validé si le prix avance de la cible avant de reculer du stop.</p>
+  <p><b>Retest de zone</b> : le prix s'éloigne d'une zone (déséquilibres empilés, POC nu ou HVN), puis revient la toucher. Validé si la zone tient et que le prix repart de la cible. Raté si le prix traverse la zone de la distance du stop.</p>
+  <p><b>Cassure</b> : une bougie traverse une zone avec un delta fort (1,5 fois la moyenne des 20 dernières) dans le sens de la cassure. Validé si le prix continue de la cible. Raté s'il recule de la distance du stop.</p>
+  <p>Les trois scénarios ont la même règle : cible et stop comptés depuis l'entrée (20 $ et 15 $ par défaut sur le BTC). Avec ces réglages, un scénario devient intéressant au-dessus d'environ 43 % de réussite (15 ÷ 35).</p>
   <p>Un test qui n'a touché ni la cible ni le stop au bout de 30 bougies est noté « expiré » et ne compte pas dans le taux. Le journal est gardé sur cet appareil. Au démarrage, l'appli rejoue les dernières minutes de transactions pour retrouver les tests récents. Outil d'étude, pas un conseil financier.</p>
 </footer>
 </main>
@@ -124,7 +137,7 @@ const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){re
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const S=Object.assign({ex:'binancef',sym:'BTCUSDT',tf:'1m',mult:5,tgt:{},stp:{},col:true},load('ofj-set',{}));
 const save=()=>store('ofj-set',S);
-let J=load('ofj-log',[]);
+let J=load('ofj-log',[]).filter(i=>i.v===2);
 const TF={'1m':60e3,'5m':300e3};
 const EX={
   binancef:{rest:'https://fapi.binance.com/fapi/v1/aggTrades',ws:s=>`wss://fstream.binance.com/market/ws/${s.toLowerCase()}@aggTrade`},
@@ -143,7 +156,7 @@ const nice2=v=>+v.toPrecision(2);
 
 /* ---------- moteur ---------- */
 let E,gen=0,ws=null,pollT=null,watchT=null,lastMsg=Date.now(),dirty=true;
-function reset(){E={bars:[],prof:new Map(),zones:[],pend:[],base:0,lastId:0,lastP:0,n:0,dAbs:[]};dirty=true}
+function reset(){E={snapQ:[],bars:[],prof:new Map(),zones:[],pend:[],base:0,lastId:0,lastP:0,n:0,dAbs:[]};dirty=true}
 const step=()=>E.base*S.mult;
 const TG=()=>S.tgt[S.sym]??(E.lastP?nice2(E.lastP*0.00045):0);
 const SP=()=>S.stp[S.sym]??(E.lastP?nice2(E.lastP*0.00033):0);
@@ -183,9 +196,10 @@ function hvnRefresh(t){
 function idea(sc,z,side,entry,stop,t){
   const id=[sc,z.kind,z.t,Math.round(entry/step()),side,S.sym,S.tf].join('|');
   if(E.pend.some(i=>i.id===id)||J.some(i=>i.id===id))return;
-  E.pend.push({id,sc,kind:z.kind,side,entry,stop,tgt:TG(),t,sym:S.sym,tf:S.tf,n:E.n,st:'pend'});dirty=true;
+  E.pend.push({v:2,id,sc,kind:z.kind,zs:z.side,zlo:z.lo,zhi:z.hi,side,entry,stop,tgt:TG(),t,sym:S.sym,tf:S.tf,n:E.n,st:'pend'});dirty=true;
 }
-function resolve(I,st,t){I.st=st;I.end=t;E.pend=E.pend.filter(x=>x!==I);J.unshift(I);if(J.length>3000)J.length=3000;store('ofj-log',J);dirty=true}
+const snap=t0=>E.bars.filter(b=>b.t>=t0-15*TF[S.tf]).slice(-80).map(b=>[b.t,b.o,b.h,b.l,b.c]);
+function resolve(I,st,t){I.st=st;I.end=t;I.endP=st==='ok'?(I.side?I.entry+I.tgt:I.entry-I.tgt):st==='ko'?I.stop:E.lastP;I.snap=snap(I.t);I.snapAt=E.n+6;E.snapQ.push(I);for(let k=300;k<J.length;k++)delete J[k].snap;E.pend=E.pend.filter(x=>x!==I);J.unshift(I);if(J.length>3000)J.length=3000;store('ofj-log',J);dirty=true}
 
 function closeBar(b){
   if(!b.lv.size)return;
@@ -195,16 +209,17 @@ function closeBar(b){
   for(const z of E.zones){if(z.dead||z.t>=b.t)continue;
     const big=Math.abs(d)>=1.5*avg;
     const up=b.o<=z.hi&&b.c>z.hi+st*.5&&d>0&&big,dn=b.o>=z.lo&&b.c<z.lo-st*.5&&d<0&&big;
-    if(up||dn){idea('S3',z,up?1:0,b.c,up?z.lo:z.hi,b.t);z.dead=true}}
+    if(up||dn){idea('S3',z,up?1:0,b.c,up?b.c-SP():b.c+SP(),b.t);z.dead=true}}
   // Scénario 1 : absorption sur une HVN ou un POC nu
   F.ab.forEach(a=>{const p=a.l*st,z=E.zones.find(z=>!z.dead&&(z.kind==='hvn'||z.kind==='np')&&z.t<b.t&&p>=z.lo-st&&p<=z.hi+st);
-    if(z)idea('S1',z,a.side,b.c,a.side?p-SP():p+SP(),b.t)});
+    if(z)idea('S1',z,a.side,b.c,a.side?b.c-SP():b.c+SP(),b.t)});
   // nouvelles zones
   F.zs.forEach(z=>addZone({kind:'si',side:z.side,lo:(z.lo-.5)*st,hi:(z.hi+.5)*st,t:b.t}));
   if(F.poc!==null)addZone({kind:'np',lo:F.poc*st-st/2,hi:F.poc*st+st/2,t:b.t});
   hvnRefresh(b.t);
   E.dAbs.push(Math.abs(d));if(E.dAbs.length>20)E.dAbs.shift();
   for(const I of [...E.pend])if(E.n-I.n>EXPIRE)resolve(I,'ex',b.t+TF[S.tf]);
+  if(E.snapQ.length){let ch=false;E.snapQ=E.snapQ.filter(I=>{if(E.n<I.snapAt)return true;I.snap=snap(I.t);delete I.snapAt;ch=true;return false});if(ch){store('ofj-log',J);dirty=true}}
 }
 function onPrice(t,p){
   const st=step();
@@ -213,7 +228,7 @@ function onPrice(t,p){
     if(p<z.lo-st){z.from=0;z.left=true;continue}
     if(z.left&&p>=z.lo&&p<=z.hi){z.tested=true;
       const side=z.kind==='si'&&z.side===z.from?z.side:z.from;
-      idea('S2',z,side,side?z.hi:z.lo,side?z.lo-SP():z.hi+SP(),t)}}
+      {const en=side?z.hi:z.lo;idea('S2',z,side,en,side?en-SP():en+SP(),t)}}}
   for(const I of [...E.pend]){
     if(I.side){if(p>=I.entry+I.tgt)resolve(I,'ok',t);else if(p<=I.stop)resolve(I,'ko',t)}
     else{if(p<=I.entry-I.tgt)resolve(I,'ok',t);else if(p>=I.stop)resolve(I,'ko',t)}}
@@ -266,7 +281,63 @@ function poll(my){
   tick();
 }
 
+/* ---------- graphiques ---------- */
+const ZC={si1:'#1fbf75',si0:'#f0464f',np:'#f5c542',hvn:'#f5a03c'};
+const zcol=(k,s)=>k==='si'?ZC['si'+s]:ZC[k];
+function drawChart(cv,bars,tf,o){
+  const r=cv.getBoundingClientRect(),dp=window.devicePixelRatio||1;
+  if(cv.width!==Math.round(r.width*dp)||cv.height!==Math.round(r.height*dp)){cv.width=Math.round(r.width*dp);cv.height=Math.round(r.height*dp)}
+  const g=cv.getContext('2d');g.setTransform(dp,0,0,dp,0,0);
+  const W=r.width,H=r.height,AX=56,pw=W-AX,ph=H-18;g.clearRect(0,0,W,H);
+  if(!bars.length){g.fillStyle='#8b98a8';g.font='13px system-ui';g.fillText('Chargement…',10,22);return}
+  let hi=-Infinity,lo=Infinity;bars.forEach(b=>{if(b[2]>hi)hi=b[2];if(b[3]<lo)lo=b[3]});
+  (o.lines||[]).forEach(l=>{if(l.p>hi)hi=l.p;if(l.p<lo)lo=l.p});
+  const pad=(hi-lo)*.08||1;hi+=pad;lo-=pad;
+  const y=p=>6+(hi-p)/(hi-lo)*(ph-12),n=Math.max(bars.length,o.min||0),cw=pw/n,t0=bars[0][0],x=t=>(t-t0)/tf*cw;
+  g.font='11px system-ui';g.textBaseline='middle';g.textAlign='left';
+  const ns=(()=>{const r0=(hi-lo)/4,e=Math.pow(10,Math.floor(Math.log10(r0))),f=r0/e;return (f<1.5?1:f<3?2:f<7?5:10)*e})();
+  for(let p=Math.ceil(lo/ns)*ns;p<=hi;p+=ns){const yy=Math.round(y(p))+.5;g.strokeStyle='#1f2733';g.beginPath();g.moveTo(0,yy);g.lineTo(pw,yy);g.stroke();g.fillStyle='#8b98a8';g.fillText(fp(p),pw+4,yy)}
+  (o.zones||[]).forEach(z=>{if(z.hi<lo||z.lo>hi)return;const y1=y(Math.min(z.hi,hi)),y2=y(Math.max(z.lo,lo)),xs=z.t?Math.max(0,x(z.t)):0;
+    g.globalAlpha=.18;g.fillStyle=z.col;g.fillRect(xs,y1,pw-xs,Math.max(2,y2-y1));g.globalAlpha=.9;g.fillRect(xs,Math.round((y1+y2)/2),pw-xs,1);g.globalAlpha=1;
+    if(z.lab){g.fillStyle=z.col;g.font='600 11px system-ui';g.textBaseline='bottom';g.fillText(z.lab,xs+3,y1-1);g.textBaseline='middle';g.font='11px system-ui'}});
+  bars.forEach(b=>{const xl=x(b[0]),xc=xl+cw/2,up=b[4]>=b[1];g.fillStyle=g.strokeStyle=up?UP:DN;
+    g.beginPath();g.moveTo(Math.round(xc)+.5,y(b[2]));g.lineTo(Math.round(xc)+.5,y(b[3]));g.stroke();
+    const bw=Math.max(1,cw*.6);g.fillRect(xc-bw/2,Math.min(y(b[1]),y(b[4])),bw,Math.max(1,Math.abs(y(b[1])-y(b[4]))))});
+  (o.lines||[]).forEach(l=>{const xs=l.t?Math.max(0,x(l.t)):0,xe=l.te?Math.min(pw,x(l.te)+cw):pw,yy=Math.round(y(l.p))+.5;
+    g.strokeStyle=l.col;g.lineWidth=l.w||1.5;g.setLineDash(l.dash?[5,4]:[]);g.beginPath();g.moveTo(xs,yy);g.lineTo(xe,yy);g.stroke();g.setLineDash([]);g.lineWidth=1;
+    if(l.lab){g.fillStyle=l.col;g.font='600 11px system-ui';g.textAlign='left';g.textBaseline=l.below?'top':'bottom';g.fillText(l.lab,xs+4,l.below?yy+2:yy-2);g.textBaseline='middle';g.font='11px system-ui'}});
+  (o.marks||[]).forEach(m=>{const xc=x(m.t)+cw/2,yy=y(m.p);g.beginPath();g.arc(xc,yy,6,0,7);g.fillStyle=m.col;g.fill();g.strokeStyle='#0b0f14';g.lineWidth=2;g.stroke();g.lineWidth=1;
+    if(m.txt){g.fillStyle=m.col;g.font='700 12px system-ui';g.textAlign='center';g.textBaseline='bottom';g.fillText(m.txt,xc,yy-8);g.textAlign='left';g.textBaseline='middle'}});
+  g.fillStyle='#8b98a8';g.font='11px system-ui';g.textAlign='center';g.textBaseline='bottom';
+  const ev=Math.max(1,Math.ceil(60/cw));bars.forEach((b,i)=>{if(i%ev===0)g.fillText(hm(b[0]),x(b[0])+cw/2,H-2)});g.textAlign='left';
+}
+const SHORT={S1:'Absorption',S2:'Retest',S3:'Cassure'};
+function testLines(I,te){const tg=I.side?I.entry+I.tgt:I.entry-I.tgt;
+  return [{p:I.entry,col:'#e6edf3',t:I.t,te,lab:SHORT[I.sc]+(I.side?' ↑':' ↓'),below:!I.side},{p:tg,col:UP,dash:true,t:I.t,te,lab:'cible',below:!I.side},{p:I.stop,col:DN,dash:true,t:I.t,te,lab:'stop',below:!!I.side}]}
+function drawLive(){
+  const cv=$('live');if(!cv)return;const bars=E.bars.slice(-40).map(b=>[b.t,b.o,b.h,b.l,b.c]);
+  const zones=E.zones.filter(z=>!z.dead&&!z.tested).map(z=>({lo:z.lo,hi:z.hi,col:zcol(z.kind,z.side),t:z.t,lab:ZN[z.kind]}));
+  const lines=E.pend.flatMap(I=>testLines(I)),marks=E.pend.map(I=>({t:Math.floor(I.t/TF[S.tf])*TF[S.tf],p:I.entry,col:'#f5c542'}));
+  drawChart(cv,bars,TF[S.tf],{zones,lines,marks,min:40});
+}
+const opened=new Set();
+function drawDetails(){opened.forEach(id=>{const cv=document.querySelector(`canvas[data-id="${CSS.escape(id)}"]`);if(!cv)return;
+  const I=E.pend.find(i=>i.id===id)||J.find(i=>i.id===id);if(!I)return;const tf=TF[I.tf]||60e3;
+  const bars=I.snap||(I.st==='pend'?E.bars.filter(b=>b.t>=I.t-15*tf).map(b=>[b.t,b.o,b.h,b.l,b.c]):[]);
+  if(!bars.length)return;const te=I.end||null,b0=t=>Math.floor(t/tf)*tf;
+  const zones=I.zlo!=null?[{lo:I.zlo,hi:I.zhi,col:zcol(I.kind,I.zs),lab:ZN[I.kind]}]:[];
+  const marks=[{t:b0(I.t),p:I.entry,col:'#f5c542'}];
+  if(I.end&&I.st!=='ex')marks.push({t:Math.min(b0(I.end),bars[bars.length-1][0]),p:I.endP,col:I.st==='ok'?UP:DN,txt:I.st==='ok'?'✓ validé':'✗ raté'});
+  drawChart(cv,bars,tf,{zones,lines:testLines(I,te),marks})})}
+$('log').addEventListener('click',e=>{const it=e.target.closest('.it');if(!it)return;const id=it.dataset.id;if(opened.has(id))opened.delete(id);else opened.add(id);dirty=true});
+
 /* ---------- affichage ---------- */
+function explain(i){const z=ZN[i.kind],dir=i.side?'à la hausse':'à la baisse',tg=fp(i.side?i.entry+i.tgt:i.entry-i.tgt);
+  const what={S1:`Grosse ${i.side?'vente':'achat'} agressive encaissée sur la zone ${z}, puis la bougie a clôturé dans l'autre sens. Pari : rebond ${dir}.`,
+    S2:`Le prix s'était éloigné de la zone ${z}, puis il est revenu la toucher. Pari : la zone tient et le prix repart ${dir}.`,
+    S3:`Une bougie a traversé la zone ${z} avec un delta fort. Pari : le prix continue ${dir}.`}[i.sc];
+  const res={ok:`Résultat : la cible ${tg} a été touchée avant le stop.`,ko:`Résultat : le stop ${fp(i.stop)} a été touché avant la cible.`,ex:'Résultat : ni cible ni stop au bout de 30 bougies.',pend:`En cours : cible ${tg}, stop ${fp(i.stop)}.`}[i.st];
+  return what+' '+res}
 function render(){
   $('nPx').textContent=E.lastP?fp(E.lastP):'–';
   $('tgt').placeholder=TG()||'auto';$('stp').placeholder=SP()||'auto';
@@ -289,9 +360,10 @@ function render(){
   const list=[...E.pend.map(i=>({...i})).reverse(),...mine].slice(0,60);
   $('log').innerHTML=list.length?list.map(i=>{
     const lab={ok:'Validé',ko:'Raté',ex:'Expiré',pend:'En cours'}[i.st],arrow=i.side?'↑ achat':'↓ vente';
-    return `<div class="it ${i.st}"><span class="t">${hm(i.t)}</span><span class="w">${SC[i.sc]} · ${ZN[i.kind]} <small>${arrow} à ${fp(i.entry)} · cible ${fp(i.side?i.entry+i.tgt:i.entry-i.tgt)} · stop ${fp(i.stop)}${i.end?' · fini '+hm(i.end):''}</small></span><span class="chip ${i.st}">${lab}</span></div>`}).join(''):'<p class="mut">En attente du premier test…</p>';
+    const op=opened.has(i.id),why=i.snap||i.st==='pend'?'':'<p>Pas de visuel pour ce test : il a été enregistré avant cette mise à jour.</p>';
+    return `<div class="it ${i.st}" data-id="${esc(i.id)}"><span class="t">${hm(i.t)}</span><span class="w">${SC[i.sc]} · ${ZN[i.kind]} <small>${arrow} à ${fp(i.entry)} · cible ${fp(i.side?i.entry+i.tgt:i.entry-i.tgt)} · stop ${fp(i.stop)}${i.end?' · fini '+hm(i.end):''}</small></span><span class="chip ${i.st}">${lab}</span>${op?`<div class="det">${why||`<canvas class="cv" data-id="${esc(i.id)}"></canvas><p>${explain(i)}</p>`}</div>`:''}</div>`}).join(''):'<p class="mut">En attente du premier test…</p>';
 }
-function loop(){if(dirty){dirty=false;render()}setTimeout(loop,500)}
+function loop(){if(dirty){dirty=false;render();drawDetails()}drawLive();setTimeout(loop,700)}
 
 /* ---------- contrôles ---------- */
 function syncUI(){$('ex').value=S.ex;$('sym').value=S.sym;$('tf').value=S.tf;$('mult').value=String(S.mult);$('tgt').value=S.tgt[S.sym]??'';$('stp').value=S.stp[S.sym]??'';$('tgt').placeholder=TG()||'auto';$('stp').placeholder=SP()||'auto';
@@ -306,7 +378,7 @@ $('csv').onclick=async()=>{const rows=[['heure','fin','paire','ut','scenario','z
 $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store('ofj-log',J);dirty=true};
 setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastMsg>30000){lastMsg=Date.now();start()}},5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();start()}});
-const VER='j1';
+const VER='j4';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 reset();syncUI();start();loop();
 }
