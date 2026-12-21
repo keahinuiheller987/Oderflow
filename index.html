@@ -30,6 +30,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--cvd);outline-o
     <option value="binancef">Binance Futures</option>
     <option value="binance">Binance Spot</option>
     <option value="bybit">Bybit Perp</option>
+    <option value="okx">OKX Spot</option>
   </select>
   <select id="sym" aria-label="Paire">
     <option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option>
@@ -108,8 +109,11 @@ const BYTF={'1m':'1','5m':'5','15m':'15'};
 const EX={
   binance:{ws:s=>`wss://stream.binance.com:9443/ws/${s.toLowerCase()}@aggTrade`,kl:(s,tf)=>`https://api.binance.com/api/v3/klines?symbol=${s}&interval=${tf}&limit=300`},
   binancef:{ws:s=>`wss://fstream.binance.com/ws/${s.toLowerCase()}@aggTrade`,kl:(s,tf)=>`https://fapi.binance.com/fapi/v1/klines?symbol=${s}&interval=${tf}&limit=300`},
-  bybit:{ws:()=>'wss://stream.bybit.com/v5/public/linear',kl:(s,tf)=>`https://api.bybit.com/v5/market/kline?category=linear&symbol=${s}&interval=${BYTF[tf]}&limit=300`}
+  bybit:{ws:()=>'wss://stream.bybit.com/v5/public/linear',kl:(s,tf)=>`https://api.bybit.com/v5/market/kline?category=linear&symbol=${s}&interval=${BYTF[tf]}&limit=300`},
+  okx:{ws:()=>'wss://ws.okx.com:8443/ws/v5/public',kl:(s,tf)=>`https://www.okx.com/api/v5/market/candles?instId=${okxId(s)}&bar=${tf}&limit=300`}
 };
+const okxId=s=>s.replace(/USDT$/,'')+'-USDT';
+let fails=0,gotData=false;
 
 let bars=[],prof=new Map(),bigs=[],base=0,last=0,gen=0,ws=null,ping=null,offset=0,sel=null,dirty=true,bigDirty=true,L=null;
 const mc=$('mc'),dc=$('dc');
@@ -155,7 +159,9 @@ async function start(){
   try{
     const r=await fetch(EX[S.ex].kl(S.sym,S.tf));const j=await r.json();
     if(my!==gen)return;
-    if(S.ex==='bybit'){
+    if(S.ex==='okx'){
+      ((j&&j.data)||[]).slice().reverse().forEach(k=>bars.push({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],buy:0,sell:0,nd:true,lv:null,bg:[]}));
+    }else if(S.ex==='bybit'){
       ((j.result&&j.result.list)||[]).slice().reverse().forEach(k=>bars.push({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],buy:0,sell:0,nd:true,lv:null,bg:[]}));
     }else if(Array.isArray(j)){
       j.forEach(k=>{const v=+k[5],tb=+k[9];bars.push({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],buy:tb,sell:v-tb,lv:null,bg:[]})});
@@ -163,7 +169,7 @@ async function start(){
     if(bars.length){const c=bars[bars.length-1].c;setBase(c);last=c}
   }catch(e){}
   if(my!==gen)return;
-  connect(my);
+  fails=0;gotData=false;connect(my);
 }
 function connect(my){
   let s;
@@ -172,14 +178,17 @@ function connect(my){
   s.onopen=()=>{
     if(my!==gen)return;status('Direct','ok');
     if(S.ex==='bybit'){s.send(JSON.stringify({op:'subscribe',args:['publicTrade.'+S.sym]}));clearInterval(ping);ping=setInterval(()=>{try{s.send('{"op":"ping"}')}catch(e){}},20000)}
+    if(S.ex==='okx'){s.send(JSON.stringify({op:'subscribe',args:[{channel:'trades',instId:okxId(S.sym)}]}));clearInterval(ping);ping=setInterval(()=>{try{s.send('ping')}catch(e){}},25000)}
   };
   s.onmessage=e=>{
     if(my!==gen)return;
     let m;try{m=JSON.parse(e.data)}catch(_){return}
+    if(!gotData){gotData=true;fails=0;status('Direct','ok')}
     if(m.e==='aggTrade')addTrade(+m.T,+m.p,+m.q,!m.m);
+    else if(m.arg&&m.arg.channel==='trades'&&Array.isArray(m.data))m.data.forEach(d=>addTrade(+d.ts,+d.px,+d.sz,d.side==='buy'));
     else if(m.topic&&Array.isArray(m.data))m.data.forEach(d=>addTrade(+d.T,+d.p,+d.v,d.S==='Buy'));
   };
-  s.onclose=()=>{if(my!==gen)return;clearInterval(ping);status('Reconnexion…','wait');setTimeout(()=>{if(my===gen)connect(my)},2500)};
+  s.onclose=()=>{if(my!==gen)return;clearInterval(ping);fails++;status(fails>=2&&!gotData?'Bloqué ici, essaie un autre exchange':'Reconnexion…',fails>=2&&!gotData?'':'wait');setTimeout(()=>{if(my===gen)connect(my)},2500)};
   s.onerror=()=>{try{s.close()}catch(_){}}
 }
 function status(t,c){$('stt').textContent=t;$('dot').className=c}
