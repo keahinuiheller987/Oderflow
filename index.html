@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Order Flow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0b0f14">
 <title>Order Flow</title>
 <style>
@@ -102,7 +107,7 @@ footer p{margin:0 0 6px}
 #dl .p{outline:1px solid var(--poc);border-radius:3px}
 #dl .d{text-align:right}
 </style>
-<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v9</small></h2><div id="dh"></div><div id="dl"></div></section>
+<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v10</small></h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
@@ -487,7 +492,7 @@ mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',()=
 new ResizeObserver(()=>{dirty=true}).observe(mc);
 setInterval(saveNow,5000);
 /* mise à jour automatique : recharge la page quand une nouvelle version est en ligne */
-const VER='v9';
+const VER='v10';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(v\d+)'/);if(m&&m[1]!==VER){saveNow();location.replace(location.pathname+'?v='+m[1].slice(1))}}catch(e){}},120000);
 /* relance si le flux se fige (page mise en arrière-plan, réseau coupé) */
 const stale=()=>curKey&&Date.now()-lastMsg>30000;
