@@ -102,7 +102,7 @@ footer p{margin:0 0 6px}
 #dl .p{outline:1px solid var(--poc);border-radius:3px}
 #dl .d{text-align:right}
 </style>
-<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v6</small></h2><div id="dh"></div><div id="dl"></div></section>
+<section id="det"><h2>Footprint de la bougie <small style="color:var(--mut);font-weight:400;font-size:12px">v7</small></h2><div id="dh"></div><div id="dl"></div></section>
 <section id="bigs">
   <h2>Gros ordres au marché</h2>
   <div id="bl"><p class="empty">En attente du premier gros ordre…</p></div>
@@ -377,7 +377,7 @@ function drawMain(){
       g.beginPath();g.moveTo(Math.round(xc)+.5,y(b.h));g.lineTo(Math.round(xc)+.5,y(b.l));g.stroke();
       const bw=Math.max(1,cw*.6);g.fillRect(xc-bw/2,Math.min(y(b.o),y(b.c)),bw,Math.max(1,Math.abs(y(b.o)-y(b.c))));
     }
-    const fpTxt=b.lv&&b.lv.size&&rh>=11&&cw>=60;
+    const fpTxt=b.lv&&b.lv.size;
     if(fpTxt){b.bg.forEach(t=>{const w=clamp(Math.sqrt(t.p*t.q/S.big)*4,4,10);g.fillStyle=t.buy?UP:DN;g.fillRect(xl+cw-w-1,y(t.p)-1.5,w,3)});return}
     b.bg.forEach(t=>{
       const r=clamp(Math.sqrt(t.p*t.q/S.big)*3,3,Math.max(4,cw*.3)),bx=xl+clamp((t.t-b.t)/tf,0,1)*cw;
