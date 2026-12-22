@@ -160,7 +160,7 @@ const nice2=v=>+v.toPrecision(2);
 
 /* ---------- moteur ---------- */
 let E,gen=0,ws=null,pollT=null,watchT=null,lastMsg=Date.now(),dirty=true;
-function reset(){E={cvd:[0],prev:null,cand:[],skip:0,snapQ:[],bars:[],prof:new Map(),zones:[],pend:[],base:0,lastId:0,lastP:0,n:0,dAbs:[]};dirty=true}
+function reset(){E={absN:0,cvd:[0],prev:null,cand:[],skip:0,snapQ:[],bars:[],prof:new Map(),zones:[],pend:[],base:0,lastId:0,lastP:0,n:0,dAbs:[]};dirty=true}
 const step=()=>E.base*S.mult;
 const TG=()=>S.tgt[S.sym]??(E.lastP?nice2(E.lastP*(S.tf==='5m'?0.0009:0.00045)):0);
 const SP=()=>S.stp[S.sym]??(E.lastP?nice2(E.lastP*(S.tf==='5m'?0.0007:0.00033)):0);
@@ -214,6 +214,8 @@ function closeBar(b){
   const avg=E.dAbs.length?E.dAbs.reduce((a,c)=>a+c,0)/E.dAbs.length:Infinity;
   // confirmations : on n'entre qu'après une clôture favorable avec un delta dans le bon sens
   E.cvd.push(E.cvd[E.cvd.length-1]+d);if(E.cvd.length>200)E.cvd.shift();
+  // compteur de contrôle : absorptions vues sur une zone, qu'il y ait un retest ou non
+  E.zones.forEach(z=>{if(!z.dead&&b.l<=z.hi+st&&b.h>=z.lo-st&&(z.side!==0&&absorbAt(b,1,{lo:z.lo-st,hi:z.hi+st})||z.side!==1&&absorbAt(b,0,{lo:z.lo-st,hi:z.hi+st})))E.absN++});
   const slope=E.cvd[E.cvd.length-1]-E.cvd[Math.max(0,E.cvd.length-7)],h=new Date(b.t).getUTCHours(),sess=h<7?'asie':h<13?'europe':h<21?'us':'nuit';
   const ctxOf=(side,bars)=>({al:side?slope>0:slope<0,ds:Math.abs(d)>=avg,se:sess,ab:bars.some(x=>x&&absorbAt(x,side))});
   E.cand=E.cand.filter(c=>{if(E.n<=c.n)return true;const z=c.z;
@@ -361,7 +363,7 @@ function render(){
   $('nPend').textContent=E.pend.length;
   $('nZones').textContent=E.zones.filter(z=>!z.dead&&!z.tested).length;
   const mine=J.filter(i=>i.sym===S.sym&&i.tf===S.tf);
-  $('scope').textContent=S.sym+' · '+S.tf+' · cible '+TG()+' · stop '+SP()+' · '+mine.length+' tests terminés · '+E.skip+' signaux écartés faute de confirmation (cette session)';
+  $('scope').textContent=S.sym+' · '+S.tf+' · cible '+TG()+' · stop '+SP()+' · '+mine.length+' tests terminés · '+E.skip+' signaux écartés faute de confirmation · '+E.absN+' absorption'+(E.absN>1?'s':'')+' repérée'+(E.absN>1?'s':'')+' sur une zone (cette session)';
   $('cards').innerHTML=Object.keys(SC).map(k=>{
     const a=mine.filter(i=>i.sc===k),ok=a.filter(i=>i.st==='ok').length,ko=a.filter(i=>i.st==='ko').length,ex=a.filter(i=>i.st==='ex').length,pd=E.pend.filter(i=>i.sc===k).length,n=ok+ko,r=n?Math.round(ok/n*100):null;
     return `<div class="card"><h3>${SC[k]}</h3><p>${n?n+' tests comptés':'Aucun test terminé'}</p><div class="big" style="color:${r===null?'var(--mut)':r>=50?UP:DN}">${r===null?'–':r+' %'}</div>
@@ -398,7 +400,7 @@ $('csv').onclick=async()=>{const rows=[['heure','fin','paire','ut','scenario','z
 $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store('ofj-log',J);dirty=true};
 setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastMsg>30000){lastMsg=Date.now();start()}},5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();start()}});
-const VER='j6';
+const VER='j7';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 reset();syncUI();start();loop();
 }
