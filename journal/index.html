@@ -47,6 +47,7 @@ h2{font-size:16px;margin:18px 0 8px}
     <label>Pas <select id="mult"><option>1</option><option>2</option><option>5</option><option>10</option><option>20</option><option>50</option></select></label>
     <label>Cible <input id="tgt" type="number" inputmode="decimal" step="any"></label>
     <label>Stop <input id="stp" type="number" inputmode="decimal" step="any"></label>
+    <label>Frais % <input id="fee" type="number" inputmode="decimal" step="0.01" style="width:64px"></label>
   </div>
 </header>
 
@@ -88,6 +89,13 @@ h2{font-size:16px;margin:18px 0 8px}
 <h2>Taux de réussite</h2>
 <p class="mut" id="scope"></p>
 <section id="cards"></section>
+<h2>Si les trades avaient été pris</h2>
+<p class="mut">Résultat net, frais déduits (<span id="feeTxt"></span> % à l'entrée et à la sortie, ordres au marché). En dollars pour 1 BTC, puis pour 0,01 BTC.</p>
+<div class="scroll"><table id="net"></table></div>
+<h2>Meilleur réglage cible / stop</h2>
+<p class="mut">Depuis cette version, le journal suit chaque trade pendant 2 heures après l'entrée, même après sa cible ou son stop. Il recalcule ensuite quelle cible et quel stop auraient rapporté le plus, frais déduits. Quand la cible et le stop sont touchés dans la même bougie, il compte le stop. Il faut au moins 30 trades suivis pour s'y fier.</p>
+<div class="scroll"><table id="opt"></table></div>
+<p id="optBtn"></p>
 
 <style>
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
@@ -135,10 +143,10 @@ footer p{margin:0 0 8px}
 <script>
 {
 const $=id=>document.getElementById(id);
-const UP='#1fbf75',DN='#f0464f',IMB=3,EXPIRE=30;
+const UP='#1fbf75',DN='#f0464f',IMB=3,EXPIRE=30,TRK=24;
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const S=Object.assign({ex:'binancef',sym:'BTCUSDT',tf:'5m',mult:5,tgt:{},stp:{},col:true},load('ofj-set',{}));
+const S=Object.assign({ex:'binancef',sym:'BTCUSDT',tf:'5m',mult:5,tgt:{},stp:{},fee:0.05,col:true},load('ofj-set',{}));
 if(!S.v3){S.v3=true;S.tf='5m';S.tgt={};S.stp={}}
 const save=()=>store('ofj-set',S);
 let J=load('ofj-log',[]).filter(i=>i.v===3);
@@ -160,7 +168,7 @@ const nice2=v=>+v.toPrecision(2);
 
 /* ---------- moteur ---------- */
 let E,gen=0,ws=null,pollT=null,watchT=null,lastMsg=Date.now(),dirty=true;
-function reset(){E={absN:0,cvd:[0],prev:null,cand:[],skip:0,snapQ:[],bars:[],prof:new Map(),zones:[],pend:[],base:0,lastId:0,lastP:0,n:0,dAbs:[]};dirty=true}
+function reset(){E={trk:[],absN:0,cvd:[0],prev:null,cand:[],skip:0,snapQ:[],bars:[],prof:new Map(),zones:[],pend:[],base:0,lastId:0,lastP:0,n:0,dAbs:[]};dirty=true}
 const step=()=>E.base*S.mult;
 const TG=()=>S.tgt[S.sym]??(E.lastP?nice2(E.lastP*(S.tf==='5m'?0.0009:0.00045)):0);
 const SP=()=>S.stp[S.sym]??(E.lastP?nice2(E.lastP*(S.tf==='5m'?0.0007:0.00033)):0);
@@ -200,7 +208,7 @@ function hvnRefresh(t){
 function idea(sc,z,side,entry,stop,t,cx){
   const id=[sc,z.kind,z.t,Math.round(entry/step()),side,S.sym,S.tf].join('|');
   if(E.pend.some(i=>i.id===id)||J.some(i=>i.id===id))return;
-  E.pend.push({v:3,id,sc,kind:z.kind,zs:z.side,zlo:z.lo,zhi:z.hi,side,entry,stop,tgt:TG(),t,sym:S.sym,tf:S.tf,n:E.n,st:'pend',cx});dirty=true;
+  const I={v:3,id,sc,kind:z.kind,zs:z.side,zlo:z.lo,zhi:z.hi,side,entry,stop,tgt:TG(),t,sym:S.sym,tf:S.tf,n:E.n,st:'pend',cx,path:[]};E.pend.push(I);E.trk.push(I);dirty=true;
 }
 const snap=t0=>E.bars.filter(b=>b.t>=t0-15*TF[S.tf]).slice(-80).map(b=>[b.t,b.o,b.h,b.l,b.c]);
 function resolve(I,st,t){I.st=st;I.end=t;I.endP=st==='ok'?(I.side?I.entry+I.tgt:I.entry-I.tgt):st==='ko'?I.stop:E.lastP;I.snap=snap(I.t);I.snapAt=E.n+6;E.snapQ.push(I);for(let k=300;k<J.length;k++)delete J[k].snap;E.pend=E.pend.filter(x=>x!==I);J.unshift(I);if(J.length>3000)J.length=3000;store('ofj-log',J);dirty=true}
@@ -211,6 +219,8 @@ function absorbAt(b,side,z){if(!b||!b.lv||!z)return false;const ag=agg(b.lv),st=
 function closeBar(b){
   if(!b.lv.size)return;
   E.n++;const st=step(),F=feats(b),d=b.buy-b.sell;
+  // suivi de chaque trade pendant TRK bougies : plus haut, plus bas, clôture par rapport à l'entrée
+  if(E.trk.length){const r=v=>+v.toFixed(2);E.trk=E.trk.filter(I=>{I.path.push([r(b.h-I.entry),r(b.l-I.entry),r(b.c-I.entry)]);return I.path.length<TRK});if(J.some(i=>i.path))store('ofj-log',J)}
   const avg=E.dAbs.length?E.dAbs.reduce((a,c)=>a+c,0)/E.dAbs.length:Infinity;
   // confirmations : on n'entre qu'après une clôture favorable avec un delta dans le bon sens
   E.cvd.push(E.cvd[E.cvd.length-1]+d);if(E.cvd.length>200)E.cvd.shift();
@@ -357,6 +367,14 @@ function explain(i){const z=ZN[i.kind],dir=i.side?'à la hausse':'à la baisse',
     S3:`Une bougie a traversé la zone ${z} avec un delta fort, puis la bougie suivante a confirmé la cassure. Pari : le prix continue ${dir}.`}[i.sc];
   const res={ok:`Résultat : la cible ${tg} a été touchée avant le stop.`,ko:`Résultat : le stop ${fp(i.stop)} a été touché avant la cible.`,ex:'Résultat : ni cible ni stop au bout de 30 bougies.',pend:`En cours : cible ${tg}, stop ${fp(i.stop)}.`}[i.st];
   return what+' '+res}
+const FEE=()=>(S.fee??0.05)/100;
+// résultat réel d'un test, en $ par BTC, frais déduits
+function netOf(I){const g=I.st==='ok'?I.tgt:I.st==='ko'?-Math.abs(I.entry-I.stop):(I.side?I.endP-I.entry:I.entry-I.endP);return g-2*FEE()*I.entry}
+// rejoue un trade suivi avec une autre cible/stop (en % du prix) ; null si le suivi est incomplet
+function sim(I,tp,sl){const t=I.entry*tp,s=I.entry*sl,P=I.path;if(!P)return null;
+  for(const[h,l,c]of P){if(I.side){if(l<=-s)return -s;if(h>=t)return t}else{if(h>=s)return -s;if(l<=-t)return t}}
+  if(P.length<TRK)return null;const c=P[P.length-1][2];return I.side?c:-c}
+const TPS=[.1,.15,.2,.25,.3,.4,.5],SLS=[.1,.15,.2,.25,.3];
 function render(){
   $('nPx').textContent=E.lastP?fp(E.lastP):'–';
   $('tgt').placeholder=TG()||'auto';$('stp').placeholder=SP()||'auto';
@@ -369,6 +387,21 @@ function render(){
     return `<div class="card"><h3>${SC[k]}</h3><p>${n?n+' tests comptés':'Aucun test terminé'}</p><div class="big" style="color:${r===null?'var(--mut)':r>=50?UP:DN}">${r===null?'–':r+' %'}</div>
       <div class="bar"><i style="width:${n?ok/n*100:0}%;background:${UP}"></i><i style="width:${n?ko/n*100:0}%;background:${DN}"></i></div>
       <div class="counts"><span class="ok">${ok} validés</span><span class="ko">${ko} ratés</span><span class="ex">${ex} expirés</span><span style="color:var(--poc)">${pd} en cours</span></div></div>`}).join('');
+  $('feeTxt').textContent=String(S.fee??0.05).replace('.',',');
+  const money=v=>`<b style="color:${v>=0?UP:DN}">${v>=0?'+':'−'}${Math.abs(Math.round(v)).toLocaleString('fr-FR')} $</b>`,small=v=>`${v>=0?'+':'−'}${Math.abs(v/100).toFixed(2).replace('.',',')} $`;
+  const done=mine.filter(i=>i.st!=='pend'),groups=[['Tous',done],...Object.keys(SC).map(k=>[SC[k],done.filter(i=>i.sc===k)])];
+  $('net').innerHTML='<thead><tr><th>Scénario</th><th class="n">Trades</th><th class="n">Brut</th><th class="n">Frais</th><th class="n">Net 1 BTC</th><th class="n">Net 0,01 BTC</th></tr></thead><tbody>'+groups.map(([n,a])=>{
+    const fees=a.reduce((x,i)=>x+2*FEE()*i.entry,0),net=a.reduce((x,i)=>x+netOf(i),0);
+    return `<tr><td>${n}</td><td class="n">${a.length}</td><td class="n">${a.length?money(net+fees):'–'}</td><td class="n">${a.length?'−'+Math.round(fees).toLocaleString('fr-FR')+' $':'–'}</td><td class="n">${a.length?money(net):'–'}</td><td class="n">${a.length?small(net):'–'}</td></tr>`}).join('')+'</tbody>';
+  let best0=null;
+  $('opt').innerHTML='<thead><tr><th>Scénario</th><th class="n">Suivis</th><th class="n">Cible</th><th class="n">Stop</th><th class="n">Réussite</th><th class="n">Net moyen / trade (1 BTC)</th></tr></thead><tbody>'+groups.map(([n,a],gi)=>{
+    const tr=a.filter(i=>i.path&&sim(i,.001,.001)!==null);if(tr.length<5)return `<tr><td>${n}</td><td class="n">${tr.length}</td><td class="n" colspan="4">au moins 5 trades suivis</td></tr>`;
+    let best=null;for(const tp of TPS)for(const sl of SLS){let tot=0,w=0;for(const i of tr){const g=sim(i,tp/100,sl/100);tot+=g-2*FEE()*i.entry;if(g>0)w++}const e=tot/tr.length;if(!best||e>best.e)best={tp,sl,e,w}}
+    if(gi===0)best0={...best,n:tr.length};const px=E.lastP||tr[0].entry;
+    return `<tr><td>${n}</td><td class="n">${tr.length}</td><td class="n">${Math.round(px*best.tp/100)} $<br><span class="mut">${String(best.tp).replace('.',',')} %</span></td><td class="n">${Math.round(px*best.sl/100)} $<br><span class="mut">${String(best.sl).replace('.',',')} %</span></td><td class="n">${Math.round(best.w/tr.length*100)} %</td><td class="n">${money(best.e)}</td></tr>`}).join('')+'</tbody>';
+  const px=E.lastP;
+  $('optBtn').innerHTML=best0&&best0.n>=30&&best0.e>0&&px?`<button id="applyOpt">Utiliser cible ${Math.round(px*best0.tp/100)} $ et stop ${Math.round(px*best0.sl/100)} $</button>`:`<span class="mut">${best0&&best0.n>=30&&best0.e<=0?'Aucun réglage testé n\'est gagnant après frais pour l\'instant.':'Le bouton pour appliquer le meilleur réglage apparaîtra à 30 trades suivis.'}</span>`;
+  if($('applyOpt'))$('applyOpt').onclick=()=>{S.tgt[S.sym]=Math.round(px*best0.tp/100);S.stp[S.sym]=Math.round(px*best0.sl/100);save();syncUI();dirty=true};
   const cell=(k,sc)=>{const a=mine.filter(i=>i.kind===k&&i.sc===sc),ok=a.filter(i=>i.st==='ok').length,ko=a.filter(i=>i.st==='ko').length;return ok+ko?`${ok}/${ok+ko} · ${Math.round(ok/(ok+ko)*100)} %`:'–'};
   $('zt').innerHTML='<thead><tr><th>Zone</th><th class="n">Rebond absorption</th><th class="n">Retest</th><th class="n">Cassure</th></tr></thead><tbody>'+
     Object.keys(ZN).map(k=>`<tr><td>${ZN[k]}</td><td class="n">${k==='si'?'·':cell(k,'S1')}</td><td class="n">${cell(k,'S2')}</td><td class="n">${cell(k,'S3')}</td></tr>`).join('')+'</tbody>';
@@ -388,19 +421,20 @@ function render(){
 function loop(){if(dirty){dirty=false;render();drawDetails()}drawLive();setTimeout(loop,700)}
 
 /* ---------- contrôles ---------- */
-function syncUI(){$('ex').value=S.ex;$('sym').value=S.sym;$('tf').value=S.tf;$('mult').value=String(S.mult);$('tgt').value=S.tgt[S.sym]??'';$('stp').value=S.stp[S.sym]??'';$('tgt').placeholder=TG()||'auto';$('stp').placeholder=SP()||'auto';
+function syncUI(){$('ex').value=S.ex;$('sym').value=S.sym;$('tf').value=S.tf;$('mult').value=String(S.mult);$('tgt').value=S.tgt[S.sym]??'';$('stp').value=S.stp[S.sym]??'';$('fee').value=S.fee??0.05;$('tgt').placeholder=TG()||'auto';$('stp').placeholder=SP()||'auto';
   $('cfgrow').classList.toggle('hide',!!S.col);$('cfg').textContent=S.col?'Réglages ▾':'Réglages ▴'}
 $('cfg').onclick=()=>{S.col=!S.col;save();syncUI()};
 ['ex','sym','tf'].forEach(k=>$(k).onchange=e=>{S[k]=e.target.value;save();syncUI();start()});
 $('mult').onchange=e=>{S.mult=+e.target.value;save();start()};
 $('tgt').onchange=e=>{const v=parseFloat(e.target.value);if(v>0)S.tgt[S.sym]=v;else delete S.tgt[S.sym];save();dirty=true};
+$('fee').onchange=e=>{const v=parseFloat(e.target.value);S.fee=v>=0?v:0.05;save();dirty=true};
 $('stp').onchange=e=>{const v=parseFloat(e.target.value);if(v>0)S.stp[S.sym]=v;else delete S.stp[S.sym];save();dirty=true};
 $('csv').onclick=async()=>{const rows=[['heure','fin','paire','ut','scenario','zone','sens','entree','cible','stop','resultat']].concat(J.map(i=>[new Date(i.t).toISOString(),i.end?new Date(i.end).toISOString():'',i.sym,i.tf,SC[i.sc],ZN[i.kind],i.side?'achat':'vente',i.entry,i.side?i.entry+i.tgt:i.entry-i.tgt,i.stop,i.st]));
   try{await navigator.clipboard.writeText(rows.map(r=>r.join(';')).join('\n'));$('msg').textContent='Journal copié.'}catch(e){$('msg').textContent='Copie impossible ici.'}};
 $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store('ofj-log',J);dirty=true};
 setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastMsg>30000){lastMsg=Date.now();start()}},5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();start()}});
-const VER='j7';
+const VER='j8';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 reset();syncUI();start();loop();
 }
