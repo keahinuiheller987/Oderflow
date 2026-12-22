@@ -99,6 +99,9 @@ td.n{text-align:right}th.n{text-align:right}
 <h2>Par type de zone</h2>
 <div class="scroll"><table id="zt"></table></div>
 
+<h2>Ce qui fait la différence</h2>
+<p class="mut">Taux de réussite selon le contexte d'order flow au moment de l'entrée. Les filtres seront décidés à partir d'ici, quand il y aura assez de tests (au moins 30 par ligne).</p>
+<div class="scroll"><table id="cx"></table></div>
 <h2>Zones près du prix</h2>
 <div class="scroll"><table id="zn"></table></div>
 
@@ -121,7 +124,7 @@ footer p{margin:0 0 8px}
 <div id="acts"><button id="csv">Copier le journal (CSV)</button><button id="clr">Effacer le journal</button><span class="mut" id="msg"></span></div>
 
 <footer>
-  <p><b>Rebond sur absorption</b> : sur une zone (HVN, POC nu ou déséquilibres), une grosse vente (ou un gros achat) agressive est encaissée et la bougie clôture dans l'autre sens. Validé si le prix avance de la cible avant de reculer du stop.</p>
+  <p><b>Rebond sur absorption</b> : un retest confirmé où l'on voit en plus, sur la zone, une grosse vente agressive (ou un gros achat) encaissée sans que la zone casse. C'est la version la plus exigeante du retest. Validé si le prix avance de la cible avant de reculer du stop.</p>
   <p><b>Retest de zone</b> : le prix s'éloigne d'une zone (déséquilibres empilés, POC nu ou HVN), puis revient la toucher. On n'entre que si, dans les 2 bougies, une bougie clôture du bon côté de la zone avec un delta dans le même sens (la zone est défendue). Si la zone casse avant, pas d'entrée. Validé si le prix avance de la cible avant de reculer du stop.</p>
   <p><b>Cassure</b> : une bougie traverse une zone avec un delta fort (1,5 fois la moyenne des 20 dernières) dans le sens de la cassure. On n'entre que si la bougie suivante clôture aussi au-delà de la zone avec un delta dans le même sens. Validé si le prix continue de la cible. Raté s'il recule de la distance du stop.</p>
   <p>Les trois scénarios ont la même règle : cible et stop comptés depuis l'entrée. Par défaut sur le BTC : environ 40 $ et 30 $ en 5 min, 20 $ et 15 $ en 1 min. Avec ces réglages, un scénario devient intéressant au-dessus d'environ 43 % de réussite.</p>
@@ -157,7 +160,7 @@ const nice2=v=>+v.toPrecision(2);
 
 /* ---------- moteur ---------- */
 let E,gen=0,ws=null,pollT=null,watchT=null,lastMsg=Date.now(),dirty=true;
-function reset(){E={cand:[],skip:0,snapQ:[],bars:[],prof:new Map(),zones:[],pend:[],base:0,lastId:0,lastP:0,n:0,dAbs:[]};dirty=true}
+function reset(){E={cvd:[0],prev:null,cand:[],skip:0,snapQ:[],bars:[],prof:new Map(),zones:[],pend:[],base:0,lastId:0,lastP:0,n:0,dAbs:[]};dirty=true}
 const step=()=>E.base*S.mult;
 const TG=()=>S.tgt[S.sym]??(E.lastP?nice2(E.lastP*(S.tf==='5m'?0.0009:0.00045)):0);
 const SP=()=>S.stp[S.sym]??(E.lastP?nice2(E.lastP*(S.tf==='5m'?0.0007:0.00033)):0);
@@ -194,22 +197,30 @@ function hvnRefresh(t){
   for(const c of cand){if(pk.length>=4||c.v<cand[0].v*0.5)break;if(pk.every(p=>Math.abs(p.l-c.l)>=sep))pk.push(c)}
   pk.forEach(p=>addZone({kind:'hvn',lo:p.l*st-st,hi:p.l*st+st,t,str:Math.round(p.v/cand[0].v*100)}));
 }
-function idea(sc,z,side,entry,stop,t){
+function idea(sc,z,side,entry,stop,t,cx){
   const id=[sc,z.kind,z.t,Math.round(entry/step()),side,S.sym,S.tf].join('|');
   if(E.pend.some(i=>i.id===id)||J.some(i=>i.id===id))return;
-  E.pend.push({v:3,id,sc,kind:z.kind,zs:z.side,zlo:z.lo,zhi:z.hi,side,entry,stop,tgt:TG(),t,sym:S.sym,tf:S.tf,n:E.n,st:'pend'});dirty=true;
+  E.pend.push({v:3,id,sc,kind:z.kind,zs:z.side,zlo:z.lo,zhi:z.hi,side,entry,stop,tgt:TG(),t,sym:S.sym,tf:S.tf,n:E.n,st:'pend',cx});dirty=true;
 }
 const snap=t0=>E.bars.filter(b=>b.t>=t0-15*TF[S.tf]).slice(-80).map(b=>[b.t,b.o,b.h,b.l,b.c]);
 function resolve(I,st,t){I.st=st;I.end=t;I.endP=st==='ok'?(I.side?I.entry+I.tgt:I.entry-I.tgt):st==='ko'?I.stop:E.lastP;I.snap=snap(I.t);I.snapAt=E.n+6;E.snapQ.push(I);for(let k=300;k<J.length;k++)delete J[k].snap;E.pend=E.pend.filter(x=>x!==I);J.unshift(I);if(J.length>3000)J.length=3000;store('ofj-log',J);dirty=true}
 
+/* grosse frappe agressive encaissée dans la zone : ventes pour un support, achats pour une résistance */
+function absorbAt(b,side,z){if(!b||!b.lv||!z)return false;const ag=agg(b.lv),st=step();let tot=0;ag.forEach(c=>tot+=c[0]+c[1]);const mean=tot/Math.max(1,ag.size);
+  for(const[l,c]of ag){const p=l*st;if(p<z.lo||p>z.hi)continue;const hit=side?c[0]:c[1],other=side?c[1]:c[0];if(hit>=2*mean&&hit>=1.3*other)return true}return false}
 function closeBar(b){
   if(!b.lv.size)return;
   E.n++;const st=step(),F=feats(b),d=b.buy-b.sell;
   const avg=E.dAbs.length?E.dAbs.reduce((a,c)=>a+c,0)/E.dAbs.length:Infinity;
   // confirmations : on n'entre qu'après une clôture favorable avec un delta dans le bon sens
+  E.cvd.push(E.cvd[E.cvd.length-1]+d);if(E.cvd.length>200)E.cvd.shift();
+  const slope=E.cvd[E.cvd.length-1]-E.cvd[Math.max(0,E.cvd.length-7)],h=new Date(b.t).getUTCHours(),sess=h<7?'asie':h<13?'europe':h<21?'us':'nuit';
+  const ctxOf=(side,bars)=>({al:side?slope>0:slope<0,ds:Math.abs(d)>=avg,se:sess,ab:bars.some(x=>x&&absorbAt(x,side))});
   E.cand=E.cand.filter(c=>{if(E.n<=c.n)return true;const z=c.z;
     const good=c.side?(b.c>z.hi&&d>0):(b.c<z.lo&&d<0),broken=c.side?b.c<z.lo:b.c>z.hi;
-    if(good){idea(c.sc,z,c.side,b.c,c.side?b.c-SP():b.c+SP(),b.t);return false}
+    if(good){const zz={lo:z.lo-st,hi:z.hi+st},cx=ctxOf(c.side,[]);cx.ab=c.sc==='S2'&&[b,E.prev].some(x=>x&&absorbAt(x,c.side,zz));
+      // un retest défendu par une absorption devient le scénario 1
+      idea(c.sc==='S2'&&cx.ab?'S1':c.sc,z,c.side,b.c,c.side?b.c-SP():b.c+SP(),b.t,cx);return false}
     if(broken||E.n-c.n>=2){E.skip++;return false}return true});
   // Scénario 3 : cassure d'une zone existante avec un delta fort, à confirmer par la bougie suivante
   for(const z of E.zones){if(z.dead||z.t>=b.t)continue;
@@ -218,12 +229,12 @@ function closeBar(b){
     if(up||dn){E.cand.push({sc:'S3',z,side:up?1:0,n:E.n});z.dead=true}}
   // Scénario 1 : absorption sur une HVN ou un POC nu
   F.ab.forEach(a=>{const p=a.l*st,z=E.zones.find(z=>!z.dead&&z.t<b.t&&p>=z.lo-2*st&&p<=z.hi+2*st);
-    if(z)idea('S1',z,a.side,b.c,a.side?b.c-SP():b.c+SP(),b.t)});
+    if(z)idea('S1',z,a.side,b.c,a.side?b.c-SP():b.c+SP(),b.t,{...ctxOf(a.side,[]),ab:true})});
   // nouvelles zones
   F.zs.forEach(z=>addZone({kind:'si',side:z.side,lo:(z.lo-.5)*st,hi:(z.hi+.5)*st,t:b.t}));
   if(F.poc!==null)addZone({kind:'np',lo:F.poc*st-st/2,hi:F.poc*st+st/2,t:b.t});
   hvnRefresh(b.t);
-  E.dAbs.push(Math.abs(d));if(E.dAbs.length>20)E.dAbs.shift();
+  E.dAbs.push(Math.abs(d));if(E.dAbs.length>20)E.dAbs.shift();E.prev=b;
   for(const I of [...E.pend])if(E.n-I.n>EXPIRE)resolve(I,'ex',b.t+TF[S.tf]);
   if(E.snapQ.length){let ch=false;E.snapQ=E.snapQ.filter(I=>{if(E.n<I.snapAt)return true;I.snap=snap(I.t);delete I.snapAt;ch=true;return false});if(ch){store('ofj-log',J);dirty=true}}
 }
@@ -359,6 +370,9 @@ function render(){
   const cell=(k,sc)=>{const a=mine.filter(i=>i.kind===k&&i.sc===sc),ok=a.filter(i=>i.st==='ok').length,ko=a.filter(i=>i.st==='ko').length;return ok+ko?`${ok}/${ok+ko} · ${Math.round(ok/(ok+ko)*100)} %`:'–'};
   $('zt').innerHTML='<thead><tr><th>Zone</th><th class="n">Rebond absorption</th><th class="n">Retest</th><th class="n">Cassure</th></tr></thead><tbody>'+
     Object.keys(ZN).map(k=>`<tr><td>${ZN[k]}</td><td class="n">${k==='si'?'·':cell(k,'S1')}</td><td class="n">${cell(k,'S2')}</td><td class="n">${cell(k,'S3')}</td></tr>`).join('')+'</tbody>';
+  const wr=a=>{const ok=a.filter(i=>i.st==='ok').length,ko=a.filter(i=>i.st==='ko').length;return ok+ko?`${ok}/${ok+ko} · <b style="color:${ok/(ok+ko)>=.43?UP:DN}">${Math.round(ok/(ok+ko)*100)} %</b>`:'–'};
+  const wc=mine.filter(i=>i.cx),rowsCx=[['Avec la tendance du CVD',i=>i.cx.al],['Contre la tendance du CVD',i=>!i.cx.al],['Delta fort à l\'entrée',i=>i.cx.ds],['Delta faible à l\'entrée',i=>!i.cx.ds],['Absorption sur la zone',i=>i.cx.ab],['Sans absorption',i=>!i.cx.ab],['Séance Asie (0h–7h UTC)',i=>i.cx.se==='asie'],['Séance Europe (7h–13h)',i=>i.cx.se==='europe'],['Séance US (13h–21h)',i=>i.cx.se==='us'],['Nuit US (21h–0h)',i=>i.cx.se==='nuit']];
+  $('cx').innerHTML='<thead><tr><th>Contexte</th><th class="n">Tous</th><th class="n">Retest</th><th class="n">Cassure</th></tr></thead><tbody>'+rowsCx.map(([n,f])=>{const a=wc.filter(f);return `<tr><td>${n}</td><td class="n">${wr(a)}</td><td class="n">${wr(a.filter(i=>i.sc!=='S3'))}</td><td class="n">${wr(a.filter(i=>i.sc==='S3'))}</td></tr>`}).join('')+'</tbody>';
   const near=E.zones.filter(z=>!z.dead&&!z.tested).map(z=>({z,d:E.lastP>z.hi?E.lastP-z.hi:E.lastP<z.lo?z.lo-E.lastP:0})).sort((a,b)=>a.d-b.d).slice(0,6);
   $('zn').innerHTML=near.length?'<thead><tr><th>Zone</th><th>Prix</th><th class="n">Distance</th></tr></thead><tbody>'+near.map(({z,d})=>{
     const col=z.kind==='si'?(z.side?UP:DN):z.kind==='hvn'?'#f5a03c':'var(--poc)';
@@ -384,7 +398,7 @@ $('csv').onclick=async()=>{const rows=[['heure','fin','paire','ut','scenario','z
 $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store('ofj-log',J);dirty=true};
 setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastMsg>30000){lastMsg=Date.now();start()}},5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();start()}});
-const VER='j5';
+const VER='j6';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 reset();syncUI();start();loop();
 }
