@@ -47,6 +47,7 @@ h2{font-size:16px;margin:18px 0 8px}
     <label>Pas <select id="mult"><option>1</option><option>2</option><option>5</option><option>10</option><option>20</option><option>50</option></select></label>
     <label>Cible <input id="tgt" type="number" inputmode="decimal" step="any"></label>
     <label>Stop <input id="stp" type="number" inputmode="decimal" step="any"></label>
+    <label>Cible / stop <select id="mode"><option value="zones">Par les zones</option><option value="fixe">Fixes</option></select></label>
     <label>Frais % <input id="fee" type="number" inputmode="decimal" step="0.01" style="width:64px"></label>
   </div>
 </header>
@@ -146,7 +147,7 @@ const $=id=>document.getElementById(id);
 const UP='#1fbf75',DN='#f0464f',IMB=3,EXPIRE=30,TRK=24;
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const S=Object.assign({ex:'binancef',sym:'BTCUSDT',tf:'5m',mult:5,tgt:{},stp:{},fee:0.05,col:true},load('ofj-set',{}));
+const S=Object.assign({ex:'binancef',sym:'BTCUSDT',tf:'5m',mult:5,tgt:{},stp:{},fee:0.05,mode:'zones',col:true},load('ofj-set',{}));
 if(!S.v3){S.v3=true;S.tf='5m';S.tgt={};S.stp={}}
 const save=()=>store('ofj-set',S);
 let J=load('ofj-log',[]).filter(i=>i.v===3);
@@ -168,7 +169,7 @@ const nice2=v=>+v.toPrecision(2);
 
 /* ---------- moteur ---------- */
 let E,gen=0,ws=null,pollT=null,watchT=null,lastMsg=Date.now(),dirty=true;
-function reset(){E={trk:[],absN:0,cvd:[0],prev:null,cand:[],skip:0,snapQ:[],bars:[],prof:new Map(),zones:[],pend:[],base:0,lastId:0,lastP:0,n:0,dAbs:[]};dirty=true}
+function reset(){E={noT:0,trk:[],absN:0,cvd:[0],prev:null,cand:[],skip:0,snapQ:[],bars:[],prof:new Map(),zones:[],pend:[],base:0,lastId:0,lastP:0,n:0,dAbs:[]};dirty=true}
 const step=()=>E.base*S.mult;
 const TG=()=>S.tgt[S.sym]??(E.lastP?nice2(E.lastP*(S.tf==='5m'?0.0009:0.00045)):0);
 const SP=()=>S.stp[S.sym]??(E.lastP?nice2(E.lastP*(S.tf==='5m'?0.0007:0.00033)):0);
@@ -205,10 +206,18 @@ function hvnRefresh(t){
   for(const c of cand){if(pk.length>=4||c.v<cand[0].v*0.5)break;if(pk.every(p=>Math.abs(p.l-c.l)>=sep))pk.push(c)}
   pk.forEach(p=>addZone({kind:'hvn',lo:p.l*st-st,hi:p.l*st+st,t,str:Math.round(p.v/cand[0].v*100)}));
 }
-function idea(sc,z,side,entry,stop,t,cx){
+/* cible = prochaine zone dans le sens du trade (HVN, POC nu, déséquilibres) ; stop = 1 pas sous le plus bas de la dernière bougie (au-dessus du plus haut pour une vente).
+   On ne prend le trade que si le gain net de frais couvre au moins la perte nette de frais. */
+function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():entry+SP(),tgt:TG()};
+  const st=step(),fee=2*FEE()*entry;
+  const stop=side?b.l-st:b.h+st,risk=Math.abs(entry-stop);
+  let best=null;for(const y of E.zones){if(y===z||y.dead)continue;const m=(y.lo+y.hi)/2,dd=side?y.lo-entry:entry-y.hi;
+    if(dd>st&&(!best||dd<best))best=dd}
+  if(best===null||best-fee<risk+fee){E.noT++;return null}return{stop,tgt:best}}
+function idea(sc,z,side,entry,stop,t,cx,tgt){
   const id=[sc,z.kind,z.t,Math.round(entry/step()),side,S.sym,S.tf].join('|');
   if(E.pend.some(i=>i.id===id)||J.some(i=>i.id===id))return;
-  const I={v:3,id,sc,kind:z.kind,zs:z.side,zlo:z.lo,zhi:z.hi,side,entry,stop,tgt:TG(),t,sym:S.sym,tf:S.tf,n:E.n,st:'pend',cx,path:[]};E.pend.push(I);E.trk.push(I);dirty=true;
+  const I={v:3,id,sc,kind:z.kind,zs:z.side,zlo:z.lo,zhi:z.hi,side,entry,stop,tgt:tgt??TG(),mode:S.mode,t,sym:S.sym,tf:S.tf,n:E.n,st:'pend',cx,path:[]};E.pend.push(I);E.trk.push(I);dirty=true;
 }
 const snap=t0=>E.bars.filter(b=>b.t>=t0-15*TF[S.tf]).slice(-80).map(b=>[b.t,b.o,b.h,b.l,b.c]);
 function resolve(I,st,t){I.st=st;I.end=t;I.endP=st==='ok'?(I.side?I.entry+I.tgt:I.entry-I.tgt):st==='ko'?I.stop:E.lastP;I.snap=snap(I.t);I.snapAt=E.n+6;E.snapQ.push(I);for(let k=300;k<J.length;k++)delete J[k].snap;E.pend=E.pend.filter(x=>x!==I);J.unshift(I);if(J.length>3000)J.length=3000;store('ofj-log',J);dirty=true}
@@ -232,7 +241,7 @@ function closeBar(b){
     const good=c.side?(b.c>z.hi&&d>0):(b.c<z.lo&&d<0),broken=c.side?b.c<z.lo:b.c>z.hi;
     if(good){const zz={lo:z.lo-st,hi:z.hi+st},cx=ctxOf(c.side,[]);cx.ab=c.sc==='S2'&&[b,E.prev].some(x=>x&&absorbAt(x,c.side,zz));
       // un retest défendu par une absorption devient le scénario 1
-      idea(c.sc==='S2'&&cx.ab?'S1':c.sc,z,c.side,b.c,c.side?b.c-SP():b.c+SP(),b.t,cx);return false}
+      const pl=plan(c.side,b.c,z,b);if(pl)idea(c.sc==='S2'&&cx.ab?'S1':c.sc,z,c.side,b.c,pl.stop,b.t,cx,pl.tgt);return false}
     if(broken||E.n-c.n>=2){E.skip++;return false}return true});
   // Scénario 3 : cassure d'une zone existante avec un delta fort, à confirmer par la bougie suivante
   for(const z of E.zones){if(z.dead||z.t>=b.t)continue;
@@ -241,7 +250,7 @@ function closeBar(b){
     if(up||dn){E.cand.push({sc:'S3',z,side:up?1:0,n:E.n});z.dead=true}}
   // Scénario 1 : absorption sur une HVN ou un POC nu
   F.ab.forEach(a=>{const p=a.l*st,z=E.zones.find(z=>!z.dead&&z.t<b.t&&p>=z.lo-2*st&&p<=z.hi+2*st);
-    if(z)idea('S1',z,a.side,b.c,a.side?b.c-SP():b.c+SP(),b.t,{...ctxOf(a.side,[]),ab:true})});
+    const pl=z&&plan(a.side,b.c,z,b);if(pl)idea('S1',z,a.side,b.c,pl.stop,b.t,{...ctxOf(a.side,[]),ab:true},pl.tgt)});
   // nouvelles zones
   F.zs.forEach(z=>addZone({kind:'si',side:z.side,lo:(z.lo-.5)*st,hi:(z.hi+.5)*st,t:b.t}));
   if(F.poc!==null)addZone({kind:'np',lo:F.poc*st-st/2,hi:F.poc*st+st/2,t:b.t});
@@ -366,7 +375,8 @@ function explain(i){const z=ZN[i.kind],dir=i.side?'à la hausse':'à la baisse',
     S2:`Le prix est revenu toucher la zone ${z}, puis une bougie a clôturé du bon côté avec un delta ${i.side?'acheteur':'vendeur'} : la zone a été défendue. Pari : le prix repart ${dir}.`,
     S3:`Une bougie a traversé la zone ${z} avec un delta fort, puis la bougie suivante a confirmé la cassure. Pari : le prix continue ${dir}.`}[i.sc];
   const res={ok:`Résultat : la cible ${tg} a été touchée avant le stop.`,ko:`Résultat : le stop ${fp(i.stop)} a été touché avant la cible.`,ex:'Résultat : ni cible ni stop au bout de 30 bougies.',pend:`En cours : cible ${tg}, stop ${fp(i.stop)}.`}[i.st];
-  return what+' '+res}
+  const why=i.mode==='zones'?` Cible placée sur la prochaine zone (${Math.round(i.tgt)} $ plus loin), stop derrière le dernier ${i.side?'creux':'sommet'} (${Math.round(Math.abs(i.entry-i.stop))} $ de risque).`:'';
+  return what+why+' '+res}
 const FEE=()=>(S.fee??0.05)/100;
 // résultat réel d'un test, en $ par BTC, frais déduits
 function netOf(I){const g=I.st==='ok'?I.tgt:I.st==='ko'?-Math.abs(I.entry-I.stop):(I.side?I.endP-I.entry:I.entry-I.endP);return g-2*FEE()*I.entry}
@@ -380,8 +390,8 @@ function render(){
   $('tgt').placeholder=TG()||'auto';$('stp').placeholder=SP()||'auto';
   $('nPend').textContent=E.pend.length;
   $('nZones').textContent=E.zones.filter(z=>!z.dead&&!z.tested).length;
-  const mine=J.filter(i=>i.sym===S.sym&&i.tf===S.tf);
-  $('scope').textContent=S.sym+' · '+S.tf+' · cible '+TG()+' · stop '+SP()+' · '+mine.length+' tests terminés · '+E.skip+' signaux écartés faute de confirmation · '+E.absN+' absorption'+(E.absN>1?'s':'')+' repérée'+(E.absN>1?'s':'')+' sur une zone (cette session)';
+  const mine=J.filter(i=>i.sym===S.sym&&i.tf===S.tf&&(i.mode||'fixe')===S.mode);
+  $('scope').textContent=S.sym+' · '+S.tf+' · '+(S.mode==='fixe'?'cible '+TG()+' · stop '+SP():'cible : prochaine zone · stop : derrière le dernier creux · '+E.noT+' trades écartés car la cible ne couvre pas le risque et les frais')+' · '+mine.length+' tests terminés · '+E.skip+' signaux écartés faute de confirmation · '+E.absN+' absorption'+(E.absN>1?'s':'')+' repérée'+(E.absN>1?'s':'')+' sur une zone (cette session)';
   $('cards').innerHTML=Object.keys(SC).map(k=>{
     const a=mine.filter(i=>i.sc===k),ok=a.filter(i=>i.st==='ok').length,ko=a.filter(i=>i.st==='ko').length,ex=a.filter(i=>i.st==='ex').length,pd=E.pend.filter(i=>i.sc===k).length,n=ok+ko,r=n?Math.round(ok/n*100):null;
     return `<div class="card"><h3>${SC[k]}</h3><p>${n?n+' tests comptés':'Aucun test terminé'}</p><div class="big" style="color:${r===null?'var(--mut)':r>=50?UP:DN}">${r===null?'–':r+' %'}</div>
@@ -421,12 +431,13 @@ function render(){
 function loop(){if(dirty){dirty=false;render();drawDetails()}drawLive();setTimeout(loop,700)}
 
 /* ---------- contrôles ---------- */
-function syncUI(){$('ex').value=S.ex;$('sym').value=S.sym;$('tf').value=S.tf;$('mult').value=String(S.mult);$('tgt').value=S.tgt[S.sym]??'';$('stp').value=S.stp[S.sym]??'';$('fee').value=S.fee??0.05;$('tgt').placeholder=TG()||'auto';$('stp').placeholder=SP()||'auto';
+function syncUI(){$('ex').value=S.ex;$('sym').value=S.sym;$('tf').value=S.tf;$('mult').value=String(S.mult);$('tgt').value=S.tgt[S.sym]??'';$('stp').value=S.stp[S.sym]??'';$('fee').value=S.fee??0.05;$('mode').value=S.mode||'zones';$('tgt').placeholder=TG()||'auto';$('stp').placeholder=SP()||'auto';
   $('cfgrow').classList.toggle('hide',!!S.col);$('cfg').textContent=S.col?'Réglages ▾':'Réglages ▴'}
 $('cfg').onclick=()=>{S.col=!S.col;save();syncUI()};
 ['ex','sym','tf'].forEach(k=>$(k).onchange=e=>{S[k]=e.target.value;save();syncUI();start()});
 $('mult').onchange=e=>{S.mult=+e.target.value;save();start()};
 $('tgt').onchange=e=>{const v=parseFloat(e.target.value);if(v>0)S.tgt[S.sym]=v;else delete S.tgt[S.sym];save();dirty=true};
+$('mode').onchange=e=>{S.mode=e.target.value;save();dirty=true};
 $('fee').onchange=e=>{const v=parseFloat(e.target.value);S.fee=v>=0?v:0.05;save();dirty=true};
 $('stp').onchange=e=>{const v=parseFloat(e.target.value);if(v>0)S.stp[S.sym]=v;else delete S.stp[S.sym];save();dirty=true};
 $('csv').onclick=async()=>{const rows=[['heure','fin','paire','ut','scenario','zone','sens','entree','cible','stop','resultat']].concat(J.map(i=>[new Date(i.t).toISOString(),i.end?new Date(i.end).toISOString():'',i.sym,i.tf,SC[i.sc],ZN[i.kind],i.side?'achat':'vente',i.entry,i.side?i.entry+i.tgt:i.entry-i.tgt,i.stop,i.st]));
@@ -434,7 +445,7 @@ $('csv').onclick=async()=>{const rows=[['heure','fin','paire','ut','scenario','z
 $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store('ofj-log',J);dirty=true};
 setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastMsg>30000){lastMsg=Date.now();start()}},5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();start()}});
-const VER='j8';
+const VER='j9';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 reset();syncUI();start();loop();
 }
