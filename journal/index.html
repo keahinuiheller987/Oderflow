@@ -43,7 +43,7 @@ h2{font-size:16px;margin:18px 0 8px}
   <div class="row hide" id="cfgrow">
     <select id="ex" aria-label="Exchange"><option value="binancef">Binance Futures</option><option value="binance">Binance Spot</option></select>
     <select id="sym" aria-label="Paire"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option></select>
-    <select id="tf" aria-label="Unité de temps"><option value="1m">1 min</option><option value="5m">5 min</option></select>
+    <select id="tf" aria-label="Unité de temps"><option value="1m">1 min</option><option value="5m">5 min</option><option value="15m">15 min</option></select>
     <label>Pas <select id="mult"><option>1</option><option>2</option><option>5</option><option>10</option><option>20</option><option>50</option></select></label>
     <label>Cible <input id="tgt" type="number" inputmode="decimal" step="any"></label>
     <label>Stop <input id="stp" type="number" inputmode="decimal" step="any"></label>
@@ -91,7 +91,7 @@ h2{font-size:16px;margin:18px 0 8px}
 <p class="mut" id="scope"></p>
 <section id="cards"></section>
 <h2>Si les trades avaient été pris</h2>
-<p class="mut">Résultat net, frais déduits (<span id="feeTxt"></span> % à l'entrée et à la sortie, ordres au marché). En dollars pour 1 BTC, puis pour 0,01 BTC.</p>
+<p class="mut">Résultat net, frais déduits (<span id="feeTxt"></span> % à l'entrée et à la sortie : commission ou demi-spread). En dollars pour 1 BTC, puis pour 0,01 BTC.</p>
 <div class="scroll"><table id="net"></table></div>
 <h2>Meilleur réglage cible / stop</h2>
 <p class="mut">Depuis cette version, le journal suit chaque trade pendant 2 heures après l'entrée, même après sa cible ou son stop. Il recalcule ensuite quelle cible et quel stop auraient rapporté le plus, frais déduits. Quand la cible et le stop sont touchés dans la même bougie, il compte le stop. Il faut au moins 30 trades suivis pour s'y fier.</p>
@@ -149,9 +149,10 @@ const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){re
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const S=Object.assign({ex:'binancef',sym:'BTCUSDT',tf:'5m',mult:5,tgt:{},stp:{},fee:0.05,mode:'zones',col:true},load('ofj-set',{}));
 if(!S.v3){S.v3=true;S.tf='5m';S.tgt={};S.stp={}}
+if(!S.v4){S.v4=true;S.tf='15m';S.fee=0.06;S.mode='zones'}
 const save=()=>store('ofj-set',S);
 let J=load('ofj-log',[]).filter(i=>i.v===3);
-const TF={'1m':60e3,'5m':300e3};
+const TF={'1m':60e3,'5m':300e3,'15m':900e3};
 const EX={
   binancef:{rest:'https://fapi.binance.com/fapi/v1/aggTrades',ws:s=>`wss://fstream.binance.com/market/ws/${s.toLowerCase()}@aggTrade`},
   binance:{rest:'https://api.binance.com/api/v3/aggTrades',ws:s=>`wss://stream.binance.com:9443/ws/${s.toLowerCase()}@aggTrade`}
@@ -171,8 +172,8 @@ const nice2=v=>+v.toPrecision(2);
 let E,gen=0,ws=null,pollT=null,watchT=null,lastMsg=Date.now(),dirty=true;
 function reset(){E={noT:0,trk:[],absN:0,cvd:[0],prev:null,cand:[],skip:0,snapQ:[],bars:[],prof:new Map(),zones:[],pend:[],base:0,lastId:0,lastP:0,n:0,dAbs:[]};dirty=true}
 const step=()=>E.base*S.mult;
-const TG=()=>S.tgt[S.sym]??(E.lastP?nice2(E.lastP*(S.tf==='5m'?0.0009:0.00045)):0);
-const SP=()=>S.stp[S.sym]??(E.lastP?nice2(E.lastP*(S.tf==='5m'?0.0007:0.00033)):0);
+const TG=()=>S.tgt[S.sym]??(E.lastP?nice2(E.lastP*({'1m':0.00045,'5m':0.0009,'15m':0.0018}[S.tf])):0);
+const SP=()=>S.stp[S.sym]??(E.lastP?nice2(E.lastP*({'1m':0.00033,'5m':0.0007,'15m':0.0012}[S.tf])):0);
 
 function agg(lv){const o=new Map();lv.forEach((c,k)=>{const l=Math.round(k/S.mult);let a=o.get(l);if(!a)o.set(l,a=[0,0]);a[0]+=c[0];a[1]+=c[1]});return o}
 function feats(b){
@@ -207,13 +208,14 @@ function hvnRefresh(t){
   pk.forEach(p=>addZone({kind:'hvn',lo:p.l*st-st,hi:p.l*st+st,t,str:Math.round(p.v/cand[0].v*100)}));
 }
 /* cible = prochaine zone dans le sens du trade (HVN, POC nu, déséquilibres) ; stop = 1 pas sous le plus bas de la dernière bougie (au-dessus du plus haut pour une vente).
-   On ne prend le trade que si le gain net de frais couvre au moins la perte nette de frais. */
+   La cible est la zone la plus proche dont le gain, frais déduits, couvre au moins la perte, frais déduits. Sans zone de ce type, pas de trade. */
 function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():entry+SP(),tgt:TG()};
   const st=step(),fee=2*FEE()*entry;
   const stop=side?b.l-st:b.h+st,risk=Math.abs(entry-stop);
-  let best=null;for(const y of E.zones){if(y===z||y.dead)continue;const m=(y.lo+y.hi)/2,dd=side?y.lo-entry:entry-y.hi;
-    if(dd>st&&(!best||dd<best))best=dd}
-  if(best===null||best-fee<risk+fee){E.noT++;return null}return{stop,tgt:best}}
+  // la zone la plus proche qui rapporte au moins autant que le risque, frais déduits
+  let best=null;for(const y of E.zones){if(y===z||y.dead)continue;const dd=side?y.lo-entry:entry-y.hi;
+    if(dd-fee>=risk+fee&&(best===null||dd<best))best=dd}
+  if(best===null){E.noT++;return null}return{stop,tgt:best}}
 function idea(sc,z,side,entry,stop,t,cx,tgt){
   const id=[sc,z.kind,z.t,Math.round(entry/step()),side,S.sym,S.tf].join('|');
   if(E.pend.some(i=>i.id===id)||J.some(i=>i.id===id))return;
@@ -288,12 +290,12 @@ function feed(t,p,q,buy){
 function status(t,c){$('stt').textContent=t;$('dot').className=c}
 async function start(){
   const my=++gen;try{ws&&ws.close()}catch(e){}clearTimeout(pollT);clearTimeout(watchT);reset();
-  const R=EX[S.ex].rest+'?symbol='+S.sym,all=[];let from=null;const MAX=50;
+  const R=EX[S.ex].rest+'?symbol='+S.sym,all=[];let from=null;const MAX=S.tf==='15m'?160:50,WIN=(S.tf==='15m'?240:90)*60e3;
   for(let i=0;i<MAX;i++){
     status('Historique '+Math.round(i/MAX*100)+' %','wait');
     let j;try{j=await (await fetch(R+'&limit=1000'+(from!==null?'&fromId='+from:''))).json()}catch(e){break}
     if(my!==gen)return;if(!Array.isArray(j)||!j.length)break;
-    all.push(j);if(j[0].a<=0||Date.now()-j[0].T>90*60e3)break;from=Math.max(0,j[0].a-1000);
+    all.push(j);if(j[0].a<=0||Date.now()-j[0].T>WIN)break;from=Math.max(0,j[0].a-1000);
   }
   const tr=all.flat().sort((x,y)=>x.a-y.a);let pa=-1;
   for(const x of tr){if(x.a===pa)continue;pa=x.a;feed(+x.T,+x.p,+x.q,!x.m)}
@@ -445,7 +447,7 @@ $('csv').onclick=async()=>{const rows=[['heure','fin','paire','ut','scenario','z
 $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store('ofj-log',J);dirty=true};
 setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastMsg>30000){lastMsg=Date.now();start()}},5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();start()}});
-const VER='j9';
+const VER='j10';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 reset();syncUI();start();loop();
 }
