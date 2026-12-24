@@ -207,11 +207,11 @@ function hvnRefresh(t){
   for(const c of cand){if(pk.length>=4||c.v<cand[0].v*0.5)break;if(pk.every(p=>Math.abs(p.l-c.l)>=sep))pk.push(c)}
   pk.forEach(p=>addZone({kind:'hvn',lo:p.l*st-st,hi:p.l*st+st,t,str:Math.round(p.v/cand[0].v*100)}));
 }
-/* cible = prochaine zone dans le sens du trade (HVN, POC nu, déséquilibres) ; stop = 1 pas sous le plus bas de la dernière bougie (au-dessus du plus haut pour une vente).
+/* cible = prochaine zone dans le sens du trade (HVN, POC nu, déséquilibres) ; stop = 1 pas sous le plus bas de la dernière bougie ou sous la zone, le plus proche des deux (l'inverse pour une vente) : si la zone casse, l'idée est fausse.
    La cible est la zone la plus proche dont le gain, frais déduits, couvre au moins la perte, frais déduits. Sans zone de ce type, pas de trade. */
 function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():entry+SP(),tgt:TG()};
   const st=step(),fee=2*FEE()*entry;
-  const stop=side?b.l-st:b.h+st,risk=Math.abs(entry-stop);
+  const stop=side?Math.max(b.l,z.lo)-st:Math.min(b.h,z.hi)+st,risk=Math.abs(entry-stop);
   // la zone la plus proche qui rapporte au moins autant que le risque, frais déduits
   let best=null;for(const y of E.zones){if(y===z||y.dead)continue;const dd=side?y.lo-entry:entry-y.hi;
     if(dd-fee>=risk+fee&&(best===null||dd<best))best=dd}
@@ -287,12 +287,15 @@ function feed(t,p,q,buy){
 }
 
 /* ---------- données ---------- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function status(t,c){$('stt').textContent=t;$('dot').className=c}
 async function start(){
   const my=++gen;try{ws&&ws.close()}catch(e){}clearTimeout(pollT);clearTimeout(watchT);reset();
   const R=EX[S.ex].rest+'?symbol='+S.sym,all=[];let from=null;const MAX=S.tf==='15m'?160:50,WIN=(S.tf==='15m'?240:90)*60e3;
   for(let i=0;i<MAX;i++){
     status('Historique '+Math.round(i/MAX*100)+' %','wait');
+    // Binance limite les requêtes : au-delà de 50 pages, on ralentit pour ne pas être coupé
+    if(i>=50)await sleep(700);
     let j;try{j=await (await fetch(R+'&limit=1000'+(from!==null?'&fromId='+from:''))).json()}catch(e){break}
     if(my!==gen)return;if(!Array.isArray(j)||!j.length)break;
     all.push(j);if(j[0].a<=0||Date.now()-j[0].T>WIN)break;from=Math.max(0,j[0].a-1000);
@@ -393,7 +396,7 @@ function render(){
   $('nPend').textContent=E.pend.length;
   $('nZones').textContent=E.zones.filter(z=>!z.dead&&!z.tested).length;
   const mine=J.filter(i=>i.sym===S.sym&&i.tf===S.tf&&(i.mode||'fixe')===S.mode);
-  $('scope').textContent=S.sym+' · '+S.tf+' · '+(S.mode==='fixe'?'cible '+TG()+' · stop '+SP():'cible : prochaine zone · stop : derrière le dernier creux · '+E.noT+' trades écartés car la cible ne couvre pas le risque et les frais')+' · '+mine.length+' tests terminés · '+E.skip+' signaux écartés faute de confirmation · '+E.absN+' absorption'+(E.absN>1?'s':'')+' repérée'+(E.absN>1?'s':'')+' sur une zone (cette session)';
+  $('scope').textContent=S.sym+' · '+S.tf+' · '+(S.mode==='fixe'?'cible '+TG()+' · stop '+SP():'cible : prochaine zone · stop : sous la bougie ou la zone · '+E.noT+' trades écartés car la cible ne couvre pas le risque et les frais')+' · '+mine.length+' tests terminés · '+E.skip+' signaux écartés faute de confirmation · '+E.absN+' absorption'+(E.absN>1?'s':'')+' repérée'+(E.absN>1?'s':'')+' sur une zone (cette session)';
   $('cards').innerHTML=Object.keys(SC).map(k=>{
     const a=mine.filter(i=>i.sc===k),ok=a.filter(i=>i.st==='ok').length,ko=a.filter(i=>i.st==='ko').length,ex=a.filter(i=>i.st==='ex').length,pd=E.pend.filter(i=>i.sc===k).length,n=ok+ko,r=n?Math.round(ok/n*100):null;
     return `<div class="card"><h3>${SC[k]}</h3><p>${n?n+' tests comptés':'Aucun test terminé'}</p><div class="big" style="color:${r===null?'var(--mut)':r>=50?UP:DN}">${r===null?'–':r+' %'}</div>
@@ -447,7 +450,7 @@ $('csv').onclick=async()=>{const rows=[['heure','fin','paire','ut','scenario','z
 $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store('ofj-log',J);dirty=true};
 setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastMsg>30000){lastMsg=Date.now();start()}},5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();start()}});
-const VER='j10';
+const VER='j11';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 reset();syncUI();start();loop();
 }
