@@ -228,7 +228,7 @@ function resolve(I,st,t){I.st=st;I.end=t;I.endP=st==='ok'?(I.side?I.entry+I.tgt:
 /* grosse frappe agressive encaissée dans la zone : ventes pour un support, achats pour une résistance */
 function absorbAt(b,side,z){if(!b||!b.lv||!z)return false;const ag=agg(b.lv),st=step();let tot=0;ag.forEach(c=>tot+=c[0]+c[1]);const mean=tot/Math.max(1,ag.size);
   for(const[l,c]of ag){const p=l*st;if(p<z.lo||p>z.hi)continue;const hit=side?c[0]:c[1],other=side?c[1]:c[0];if(hit>=2*mean&&hit>=1.3*other)return true}return false}
-function closeBar(b){
+function closeBar(b){setTimeout(saveState,0);
   if(!b.lv.size)return;
   E.n++;const st=step(),F=feats(b),d=b.buy-b.sell;
   // suivi de chaque trade pendant TRK bougies : plus haut, plus bas, clôture par rapport à l'entrée
@@ -290,8 +290,24 @@ function feed(t,p,q,buy){
 /* ---------- données ---------- */
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function status(t,c){$('stt').textContent=t;$('dot').className=c}
+/* ---------- mémoire de l'état (bougies, zones, tests) : survit à un rechargement ---------- */
+const DBX=new Promise(r=>{try{const q=indexedDB.open('ofj',1);q.onupgradeneeded=()=>q.result.createObjectStore('st');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
+const key=()=>[S.ex,S.sym,S.tf,S.mult].join('|');
+let saving=false;
+async function saveState(){const db=await DBX;if(!db||!E||!E.lastId||E.cu||saving)return;saving=true;
+  try{const o={k:key(),at:Date.now(),lastMsg,E:{...E,trk:E.trk.map(i=>i.id),snapQ:E.snapQ.map(i=>i.id)}};
+    await new Promise(r=>{const t=db.transaction('st','readwrite');t.objectStore('st').put(o,'cur');t.oncomplete=t.onerror=t.onabort=r})}catch(e){}saving=false}
+async function loadState(){const db=await DBX;if(!db)return null;
+  const o=await new Promise(r=>{try{const q=db.transaction('st').objectStore('st').get('cur');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
+  if(!o||o.k!==key()||Date.now()-o.at>12*3600e3||!o.E||!o.E.lastId)return null;
+  const e=o.E,find=id=>e.pend.find(i=>i.id===id)||J.find(i=>i.id===id);
+  e.trk=e.trk.map(find).filter(Boolean);e.snapQ=e.snapQ.map(find).filter(Boolean);e.cu=false;return e}
+setInterval(saveState,60e3);addEventListener('pagehide',saveState);
 async function start(){
   const my=++gen;try{ws&&ws.close()}catch(e){}clearTimeout(pollT);clearTimeout(watchT);reset();
+  // reprendre là où le journal s'était arrêté, puis rattraper les trades manqués
+  const old=await loadState();if(my!==gen)return;
+  if(old){E=old;dirty=true;E.cu=true;lastMsg=Date.now();status('Rattrapage…','wait');poll(my,true);return}
   const R=EX[S.ex].rest+'?symbol='+S.sym,all=[];let from=null;const MAX=S.tf==='15m'?160:50,WIN=(S.tf==='15m'?240:90)*60e3;
   for(let i=0;i<MAX;i++){
     status('Historique '+Math.round(i/MAX*100)+' %','wait');
@@ -324,9 +340,9 @@ function poll(my,catchup){
     try{const j=await (await fetch(EX[S.ex].rest+'?symbol='+S.sym+'&limit=1000'+(E.lastId?'&fromId='+(E.lastId+1):''))).json();
       if(my!==gen)return;
       if(Array.isArray(j)){if(!E.lastId){if(j.length)E.lastId=j[j.length-1].a}else j.forEach(x=>{if(x.a>E.lastId){E.lastId=x.a;feed(+x.T,+x.p,+x.q,!x.m)}});
-        if(catchup&&j.length<1000){connect(my);return}status(catchup?'Rattrapage…':'Direct (secours)',catchup?'wait':'ok')}
+        if(catchup&&j.length<1000){connect(my);return}if(!catchup)E.cu=false;status(catchup?'Rattrapage…':'Direct (secours)',catchup?'wait':'ok')}
     }catch(e){status('Reconnexion…','wait')}
-    pollT=setTimeout(tick,1500)};
+    pollT=setTimeout(tick,catchup?650:1500)};
   tick();
 }
 
@@ -457,7 +473,7 @@ $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store
 // surveillance même quand la fenêtre n'est pas au premier plan : 45 s sans trade, ou une bougie en retard, et on rattrape
 setInterval(()=>{const lb=E&&E.bars[E.bars.length-1],late=lb&&Date.now()-lb.t>2*TF[S.tf]+60e3;if(!E.cu&&(Date.now()-lastMsg>45000||late)||E.cu&&Date.now()-lastMsg>45000){lastMsg=Date.now();resume()}},5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();resume()}});
-const VER='j12';
+const VER='j13';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 reset();syncUI();start();loop();
 }
