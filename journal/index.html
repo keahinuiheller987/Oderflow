@@ -207,11 +207,12 @@ function hvnRefresh(t){
   for(const c of cand){if(pk.length>=4||c.v<cand[0].v*0.5)break;if(pk.every(p=>Math.abs(p.l-c.l)>=sep))pk.push(c)}
   pk.forEach(p=>addZone({kind:'hvn',lo:p.l*st-st,hi:p.l*st+st,t,str:Math.round(p.v/cand[0].v*100)}));
 }
-/* cible = prochaine zone dans le sens du trade (HVN, POC nu, déséquilibres) ; stop = 1 pas sous le plus bas de la dernière bougie ou sous la zone, le plus proche des deux (l'inverse pour une vente) : si la zone casse, l'idée est fausse.
+/* cible = prochaine zone dans le sens du trade (HVN, POC nu, déséquilibres) ; stop = sous la zone (ou sous la bougie si elle est plus haute), avec une marge d'une demi-bougie moyenne, pour ne pas se faire sortir par une simple mèche.
    La cible est la zone la plus proche dont le gain, frais déduits, couvre au moins la perte, frais déduits. Sans zone de ce type, pas de trade. */
 function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():entry+SP(),tgt:TG()};
   const st=step(),fee=2*FEE()*entry;
-  const stop=side?Math.max(b.l,z.lo)-st:Math.min(b.h,z.hi)+st,risk=Math.abs(entry-stop);
+  const rb=E.bars.slice(-15,-1),atr=rb.length?rb.reduce((x,y)=>x+y.h-y.l,0)/rb.length:st*4,buf=Math.max(st,atr*0.5);
+  const stop=side?Math.min(Math.max(b.l,z.lo)-buf,b.l-st):Math.max(Math.min(b.h,z.hi)+buf,b.h+st),risk=Math.abs(entry-stop);
   // la zone la plus proche qui rapporte au moins autant que le risque, frais déduits
   let best=null;for(const y of E.zones){if(y===z||y.dead)continue;const dd=side?y.lo-entry:entry-y.hi;
     if(dd-fee>=risk+fee&&(best===null||dd<best))best=dd}
@@ -310,15 +311,20 @@ function connect(my){
   ws=s;let got=false;
   s.onopen=()=>{if(my!==gen)return;status('Connecté…','wait');watchT=setTimeout(()=>{if(my===gen&&!got){try{s.onclose=null;s.close()}catch(e){}poll(my)}},8000)};
   s.onmessage=e=>{if(my!==gen)return;let m;try{m=JSON.parse(e.data)}catch(_){return}
-    if(m.e==='aggTrade'){if(!got){got=true;status('Direct','ok')}if(m.a<=E.lastId)return;E.lastId=m.a;feed(+m.T,+m.p,+m.q,!m.m)}};
+    if(m.e==='aggTrade'){if(!got){got=true;E.cu=false;status('Direct','ok')}if(m.a<=E.lastId)return;E.lastId=m.a;feed(+m.T,+m.p,+m.q,!m.m)}};
   s.onclose=()=>{if(my!==gen)return;status('Reconnexion…','wait');setTimeout(()=>{if(my===gen)connect(my)},2500)};
   s.onerror=()=>{try{s.close()}catch(_){}};
 }
-function poll(my){
+/* le flux s'est tu (veille, coupure réseau) : on rattrape les trades manqués par l'API, sans effacer le journal, puis on repasse en direct */
+function resume(){const my=++gen;try{ws&&(ws.onclose=null,ws.close())}catch(e){}clearTimeout(pollT);clearTimeout(watchT);
+  if(!E.lastId||Date.now()-lastMsg>12*3600e3){start();return}E.cu=true;status('Rattrapage…','wait');poll(my,true)}
+window.__j={get E(){return E},get J(){return J},resume};
+function poll(my,catchup){
   const tick=async()=>{if(my!==gen)return;
     try{const j=await (await fetch(EX[S.ex].rest+'?symbol='+S.sym+'&limit=1000'+(E.lastId?'&fromId='+(E.lastId+1):''))).json();
       if(my!==gen)return;
-      if(Array.isArray(j)){if(!E.lastId){if(j.length)E.lastId=j[j.length-1].a}else j.forEach(x=>{if(x.a>E.lastId){E.lastId=x.a;feed(+x.T,+x.p,+x.q,!x.m)}});status('Direct (secours)','ok')}
+      if(Array.isArray(j)){if(!E.lastId){if(j.length)E.lastId=j[j.length-1].a}else j.forEach(x=>{if(x.a>E.lastId){E.lastId=x.a;feed(+x.T,+x.p,+x.q,!x.m)}});
+        if(catchup&&j.length<1000){connect(my);return}status(catchup?'Rattrapage…':'Direct (secours)',catchup?'wait':'ok')}
     }catch(e){status('Reconnexion…','wait')}
     pollT=setTimeout(tick,1500)};
   tick();
@@ -448,9 +454,10 @@ $('stp').onchange=e=>{const v=parseFloat(e.target.value);if(v>0)S.stp[S.sym]=v;e
 $('csv').onclick=async()=>{const rows=[['heure','fin','paire','ut','scenario','zone','sens','entree','cible','stop','resultat']].concat(J.map(i=>[new Date(i.t).toISOString(),i.end?new Date(i.end).toISOString():'',i.sym,i.tf,SC[i.sc],ZN[i.kind],i.side?'achat':'vente',i.entry,i.side?i.entry+i.tgt:i.entry-i.tgt,i.stop,i.st]));
   try{await navigator.clipboard.writeText(rows.map(r=>r.join(';')).join('\n'));$('msg').textContent='Journal copié.'}catch(e){$('msg').textContent='Copie impossible ici.'}};
 $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store('ofj-log',J);dirty=true};
-setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastMsg>30000){lastMsg=Date.now();start()}},5000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();start()}});
-const VER='j11';
+// surveillance même quand la fenêtre n'est pas au premier plan : 45 s sans trade, ou une bougie en retard, et on rattrape
+setInterval(()=>{const lb=E&&E.bars[E.bars.length-1],late=lb&&Date.now()-lb.t>2*TF[S.tf]+60e3;if(!E.cu&&(Date.now()-lastMsg>45000||late)||E.cu&&Date.now()-lastMsg>45000){lastMsg=Date.now();resume()}},5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();resume()}});
+const VER='j12';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 reset();syncUI();start();loop();
 }
