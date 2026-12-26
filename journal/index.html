@@ -153,6 +153,7 @@ if(!S.v4){S.v4=true;S.tf='15m';S.fee=0.06;S.mode='zones'}
 const save=()=>store('ofj-set',S);
 let J=load('ofj-log',[]).filter(i=>i.v===3);
 // remise à zéro demandée le 25/12 : on ne garde que les tests faits avec le stop à marge (mis en ligne le 24/12 à 19h58, heure de Tahiti)
+if(!S.cut2){S.cut2=true;store('ofj-log-old',J);J=J.filter(i=>i.t>=Date.parse('2026-12-26T07:30:00Z'));store('ofj-log',J);store('ofj-set',S)}
 if(!S.cut1){S.cut1=true;J=J.filter(i=>i.t>=Date.parse('2026-12-25T05:58:00Z'));store('ofj-log',J);store('ofj-set',S)}
 const TF={'1m':60e3,'5m':300e3,'15m':900e3};
 const EX={
@@ -210,16 +211,18 @@ function hvnRefresh(t){
   pk.forEach(p=>addZone({kind:'hvn',lo:p.l*st-st,hi:p.l*st+st,t,str:Math.round(p.v/cand[0].v*100)}));
 }
 /* cible = prochaine zone dans le sens du trade (HVN, POC nu, déséquilibres) ; stop = sous la zone (ou sous la bougie si elle est plus haute), avec une marge d'une demi-bougie moyenne, pour ne pas se faire sortir par une simple mèche.
-   La cible est la zone la plus proche dont le gain, frais déduits, couvre au moins la perte, frais déduits. Sans zone de ce type, pas de trade. */
+   La cible est la zone la plus proche dont le gain, frais déduits, couvre au moins 70 % de la perte, frais déduits. Sans zone de ce type, pas de trade. Stop : marge d'une bougie moyenne (réglé le 25/12 d'après les trades suivis : la direction était bonne mais le stop sautait de peu). */
 function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():entry+SP(),tgt:TG()};
   const st=step(),fee=2*FEE()*entry;
-  const rb=E.bars.slice(-15,-1),atr=rb.length?rb.reduce((x,y)=>x+y.h-y.l,0)/rb.length:st*4,buf=Math.max(st,atr*0.5);
+  const rb=E.bars.slice(-15,-1),atr=rb.length?rb.reduce((x,y)=>x+y.h-y.l,0)/rb.length:st*4,buf=Math.max(st,atr*1.0);
   const stop=side?Math.min(Math.max(b.l,z.lo)-buf,b.l-st):Math.max(Math.min(b.h,z.hi)+buf,b.h+st),risk=Math.abs(entry-stop);
   // la zone la plus proche qui rapporte au moins autant que le risque, frais déduits
   let best=null;for(const y of E.zones){if(y===z||y.dead)continue;const dd=side?y.lo-entry:entry-y.hi;
-    if(dd-fee>=risk+fee&&(best===null||dd<best))best=dd}
+    if(dd-fee>=0.7*(risk+fee)&&(best===null||dd<best))best=dd}
   if(best===null){E.noT++;return null}return{stop,tgt:best}}
 function idea(sc,z,side,entry,stop,t,cx,tgt){
+  // un seul trade par bougie et par sens : deux zones voisines ne doivent pas compter le même trade deux fois
+  if(E.pend.some(p=>p.side===side&&Math.floor(p.t/TF[S.tf])===Math.floor(t/TF[S.tf]))){E.dup=(E.dup||0)+1;return}
   const id=[sc,z.kind,z.t,Math.round(entry/step()),side,S.sym,S.tf].join('|');
   if(E.pend.some(i=>i.id===id)||J.some(i=>i.id===id))return;
   const I={v:3,id,sc,kind:z.kind,zs:z.side,zlo:z.lo,zhi:z.hi,side,entry,stop,tgt:tgt??TG(),mode:S.mode,t,sym:S.sym,tf:S.tf,n:E.n,st:'pend',cx,path:[]};E.pend.push(I);E.trk.push(I);dirty=true;
@@ -475,7 +478,7 @@ $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store
 // surveillance même quand la fenêtre n'est pas au premier plan : 45 s sans trade, ou une bougie en retard, et on rattrape
 setInterval(()=>{const lb=E&&E.bars[E.bars.length-1],late=lb&&Date.now()-lb.t>2*TF[S.tf]+60e3;if(!E.cu&&(Date.now()-lastMsg>45000||late)||E.cu&&Date.now()-lastMsg>45000){lastMsg=Date.now();resume()}},5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();resume()}});
-const VER='j14';
+const VER='j15';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 reset();syncUI();start();loop();
 }
