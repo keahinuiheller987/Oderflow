@@ -222,7 +222,8 @@ function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():ent
   if(best===null){E.noT++;return null}return{stop,tgt:best}}
 function idea(sc,z,side,entry,stop,t,cx,tgt){
   // un seul trade par bougie et par sens : deux zones voisines ne doivent pas compter le même trade deux fois
-  if(E.pend.some(p=>p.side===side&&Math.floor(p.t/TF[S.tf])===Math.floor(t/TF[S.tf]))){E.dup=(E.dup||0)+1;return}
+  // une seule position à la fois, comme un vrai trader : pas d'empilement ni d'achat et de vente en même temps
+  if(E.pend.length){E.dup=(E.dup||0)+1;return}
   const id=[sc,z.kind,z.t,Math.round(entry/step()),side,S.sym,S.tf].join('|');
   if(E.pend.some(i=>i.id===id)||J.some(i=>i.id===id))return;
   const I={v:3,id,sc,kind:z.kind,zs:z.side,zlo:z.lo,zhi:z.hi,side,entry,stop,tgt:tgt??TG(),mode:S.mode,t,sym:S.sym,tf:S.tf,n:E.n,st:'pend',cx,path:[]};E.pend.push(I);E.trk.push(I);dirty=true;
@@ -423,7 +424,7 @@ function render(){
   $('nPend').textContent=E.pend.length;
   $('nZones').textContent=E.zones.filter(z=>!z.dead&&!z.tested).length;
   const mine=J.filter(i=>i.sym===S.sym&&i.tf===S.tf&&(i.mode||'fixe')===S.mode);
-  $('scope').textContent=S.sym+' · '+S.tf+' · '+(S.mode==='fixe'?'cible '+TG()+' · stop '+SP():'cible : prochaine zone · stop : sous la bougie ou la zone · '+E.noT+' trades écartés car la cible ne couvre pas le risque et les frais')+' · '+mine.length+' tests terminés · '+E.skip+' signaux écartés faute de confirmation · '+E.absN+' absorption'+(E.absN>1?'s':'')+' repérée'+(E.absN>1?'s':'')+' sur une zone (cette session)';
+  $('scope').textContent=S.sym+' · '+S.tf+' · '+(S.mode==='fixe'?'cible '+TG()+' · stop '+SP():'cible : prochaine zone · stop : sous la bougie ou la zone · '+E.noT+' trades écartés car la cible ne couvre pas le risque et les frais · '+(E.dup||0)+' signaux ignorés car un trade était déjà en cours')+' · '+mine.length+' tests terminés · '+E.skip+' signaux écartés faute de confirmation · '+E.absN+' absorption'+(E.absN>1?'s':'')+' repérée'+(E.absN>1?'s':'')+' sur une zone (cette session)';
   $('cards').innerHTML=Object.keys(SC).map(k=>{
     const a=mine.filter(i=>i.sc===k),ok=a.filter(i=>i.st==='ok').length,ko=a.filter(i=>i.st==='ko').length,ex=a.filter(i=>i.st==='ex').length,pd=E.pend.filter(i=>i.sc===k).length,n=ok+ko,r=n?Math.round(ok/n*100):null;
     return `<div class="card"><h3>${SC[k]}</h3><p>${n?n+' tests comptés':'Aucun test terminé'}</p><div class="big" style="color:${r===null?'var(--mut)':r>=50?UP:DN}">${r===null?'–':r+' %'}</div>
@@ -478,7 +479,7 @@ $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store
 // surveillance même quand la fenêtre n'est pas au premier plan : 45 s sans trade, ou une bougie en retard, et on rattrape
 setInterval(()=>{const lb=E&&E.bars[E.bars.length-1],late=lb&&Date.now()-lb.t>2*TF[S.tf]+60e3;if(!E.cu&&(Date.now()-lastMsg>45000||late)||E.cu&&Date.now()-lastMsg>45000){lastMsg=Date.now();resume()}},5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();resume()}});
-const VER='j15';
+const VER='j16';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 reset();syncUI();start();loop();
 }
