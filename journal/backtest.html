@@ -58,7 +58,7 @@ function grid(J){ // rejoue cible/stop fixes sur les trades suivis
   return r}
 async function run(days){
   $('go').disabled=true;const F=await frames();const {unzipSync}=await import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js');
-  const d0=new Date();d0.setUTCHours(0,0,0,0);const list=[];for(let k=days+1;k>=2;k--){const d=new Date(d0-k*864e5);list.push(d.toISOString().slice(0,10))}
+  const d0=new Date();d0.setUTCHours(0,0,0,0);const list=[];const off=+(P.get('from')||0);for(let k=days+1+off;k>=2+off;k--){const d=new Date(d0-k*864e5);list.push(d.toISOString().slice(0,10))}
   let tot=0,done=0;
   for(const day of list){status(`Téléchargement du ${day} (${done+1}/${list.length})…`);
     let u8;try{const r=await fetch(`https://data.binance.vision/data/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-${day}.zip`);if(!r.ok){status(day+' indisponible, ignoré');done++;continue}u8=new Uint8Array(await r.arrayBuffer())}catch(e){done++;continue}
