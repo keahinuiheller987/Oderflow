@@ -224,6 +224,7 @@ function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():ent
   if(best===null){E.noT++;return null}return{stop,tgt:best}}
 function idea(sc,z,side,entry,stop,t,cx,tgt){
   if(S.off&&S.off.includes(sc))return;
+  if(S.cvd==='contre'&&cx&&cx.al)return;
   // un seul trade par bougie et par sens : deux zones voisines ne doivent pas compter le même trade deux fois
   // une seule position à la fois, comme un vrai trader : pas d'empilement ni d'achat et de vente en même temps
   if(S.onePos!==false&&E.pend.length){E.dup=(E.dup||0)+1;return}
