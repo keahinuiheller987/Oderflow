@@ -145,8 +145,10 @@ footer p{margin:0 0 8px}
 {
 const $=id=>document.getElementById(id);
 const UP='#1fbf75',DN='#f0464f',IMB=3,EXPIRE=30,TRK=24;
-const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
-const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+/* mode backtest (?bt=1, dans une iframe de backtest.html) : aucun accès au stockage du vrai journal ni au réseau */
+const BT=new URLSearchParams(location.search).has('bt'),BTC=BT?(parent.BTCFG&&parent.BTCFG[new URLSearchParams(location.search).get('bt')])||{}:null;
+const load=(k,d)=>{if(BT)return k==='ofj-set'?Object.assign({v3:true,v4:true,cut1:true,cut2:true},BTC):d;try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const store=(k,v)=>{if(BT)return;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const S=Object.assign({ex:'binancef',sym:'BTCUSDT',tf:'5m',mult:5,tgt:{},stp:{},fee:0.05,mode:'zones',col:true},load('ofj-set',{}));
 if(!S.v3){S.v3=true;S.tf='5m';S.tgt={};S.stp={}}
 if(!S.v4){S.v4=true;S.tf='15m';S.fee=0.06;S.mode='zones'}
@@ -214,16 +216,17 @@ function hvnRefresh(t){
    La cible est la zone la plus proche dont le gain, frais déduits, couvre au moins 70 % de la perte, frais déduits. Sans zone de ce type, pas de trade. Stop : marge d'une bougie moyenne (réglé le 25/12 d'après les trades suivis : la direction était bonne mais le stop sautait de peu). */
 function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():entry+SP(),tgt:TG()};
   const st=step(),fee=2*FEE()*entry;
-  const rb=E.bars.slice(-15,-1),atr=rb.length?rb.reduce((x,y)=>x+y.h-y.l,0)/rb.length:st*4,buf=Math.max(st,atr*1.0);
+  const rb=E.bars.slice(-15,-1),atr=rb.length?rb.reduce((x,y)=>x+y.h-y.l,0)/rb.length:st*4,buf=Math.max(st,atr*(S.kAtr??1.0));
   const stop=side?Math.min(Math.max(b.l,z.lo)-buf,b.l-st):Math.max(Math.min(b.h,z.hi)+buf,b.h+st),risk=Math.abs(entry-stop);
   // la zone la plus proche qui rapporte au moins autant que le risque, frais déduits
   let best=null;for(const y of E.zones){if(y===z||y.dead)continue;const dd=side?y.lo-entry:entry-y.hi;
-    if(dd-fee>=0.7*(risk+fee)&&(best===null||dd<best))best=dd}
+    if(dd-fee>=(S.kRR??0.7)*(risk+fee)&&(best===null||dd<best))best=dd}
   if(best===null){E.noT++;return null}return{stop,tgt:best}}
 function idea(sc,z,side,entry,stop,t,cx,tgt){
   // un seul trade par bougie et par sens : deux zones voisines ne doivent pas compter le même trade deux fois
   // une seule position à la fois, comme un vrai trader : pas d'empilement ni d'achat et de vente en même temps
-  if(E.pend.length){E.dup=(E.dup||0)+1;return}
+  if(S.onePos!==false&&E.pend.length){E.dup=(E.dup||0)+1;return}
+  if(S.onePos===false&&E.pend.some(p=>p.side===side&&Math.floor(p.t/TF[S.tf])===Math.floor(t/TF[S.tf]))){E.dup=(E.dup||0)+1;return}
   const id=[sc,z.kind,z.t,Math.round(entry/step()),side,S.sym,S.tf].join('|');
   if(E.pend.some(i=>i.id===id)||J.some(i=>i.id===id))return;
   const I={v:3,id,sc,kind:z.kind,zs:z.side,zlo:z.lo,zhi:z.hi,side,entry,stop,tgt:tgt??TG(),mode:S.mode,t,sym:S.sym,tf:S.tf,n:E.n,st:'pend',cx,path:[]};E.pend.push(I);E.trk.push(I);dirty=true;
@@ -297,7 +300,7 @@ function feed(t,p,q,buy){
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function status(t,c){$('stt').textContent=t;$('dot').className=c}
 /* ---------- mémoire de l'état (bougies, zones, tests) : survit à un rechargement ---------- */
-const DBX=new Promise(r=>{try{const q=indexedDB.open('ofj',1);q.onupgradeneeded=()=>q.result.createObjectStore('st');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
+const DBX=new Promise(r=>{if(BT)return r(null);try{const q=indexedDB.open('ofj',1);q.onupgradeneeded=()=>q.result.createObjectStore('st');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
 const key=()=>[S.ex,S.sym,S.tf,S.mult].join('|');
 let saving=false;
 async function saveState(){const db=await DBX;if(!db||!E||!E.lastId||E.cu||saving)return;saving=true;
@@ -308,7 +311,7 @@ async function loadState(){const db=await DBX;if(!db)return null;
   if(!o||o.k!==key()||Date.now()-o.at>12*3600e3||!o.E||!o.E.lastId)return null;
   const e=o.E,find=id=>e.pend.find(i=>i.id===id)||J.find(i=>i.id===id);
   e.trk=e.trk.map(find).filter(Boolean);e.snapQ=e.snapQ.map(find).filter(Boolean);e.cu=false;return e}
-setInterval(saveState,60e3);addEventListener('pagehide',saveState);
+if(!BT){setInterval(saveState,60e3);addEventListener('pagehide',saveState)}
 async function start(){
   const my=++gen;try{ws&&ws.close()}catch(e){}clearTimeout(pollT);clearTimeout(watchT);reset();
   // reprendre là où le journal s'était arrêté, puis rattraper les trades manqués
@@ -477,11 +480,11 @@ $('csv').onclick=async()=>{const rows=[['heure','fin','paire','ut','scenario','z
   try{await navigator.clipboard.writeText(rows.map(r=>r.join(';')).join('\n'));$('msg').textContent='Journal copié.'}catch(e){$('msg').textContent='Copie impossible ici.'}};
 $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store('ofj-log',J);dirty=true};
 // surveillance même quand la fenêtre n'est pas au premier plan : 45 s sans trade, ou une bougie en retard, et on rattrape
-setInterval(()=>{const lb=E&&E.bars[E.bars.length-1],late=lb&&Date.now()-lb.t>2*TF[S.tf]+60e3;if(!E.cu&&(Date.now()-lastMsg>45000||late)||E.cu&&Date.now()-lastMsg>45000){lastMsg=Date.now();resume()}},5000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();resume()}});
-const VER='j16';
-setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
-reset();syncUI();start();loop();
+if(!BT)setInterval(()=>{const lb=E&&E.bars[E.bars.length-1],late=lb&&Date.now()-lb.t>2*TF[S.tf]+60e3;if(!E.cu&&(Date.now()-lastMsg>45000||late)||E.cu&&Date.now()-lastMsg>45000){lastMsg=Date.now();resume()}},5000);
+if(!BT)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();resume()}});
+const VER='j17';
+if(!BT)setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
+if(BT){reset();window.__bt={feed,get E(){return E},get J(){return J}}}else{reset();syncUI();start();loop()}
 }
 </script>
 </body>
