@@ -266,7 +266,7 @@ function closeBar(b){setTimeout(saveState,0);
   if(!b.lv.size)return;
   E.n++;const st=step(),F=feats(b),d=b.buy-b.sell;
   // suivi de chaque trade pendant TRK bougies : plus haut, plus bas, clôture par rapport à l'entrée
-  if(E.trk.length){const r=v=>+v.toFixed(2);E.trk=E.trk.filter(I=>{I.path.push([r(b.h-I.entry),r(b.l-I.entry),r(b.c-I.entry)]);return I.path.length<TRK});if(J.some(i=>i.path))store('ofj-log',J)}
+  if(E.trk.length){const r=v=>+v.toFixed(2);E.trk=E.trk.filter(I=>{I.path.push([r(b.h-I.entry),r(b.l-I.entry),r(b.c-I.entry)]);return I.path.length<(BT&&S.trk||TRK)});if(J.some(i=>i.path))store('ofj-log',J)}
   const avg=E.dAbs.length?E.dAbs.reduce((a,c)=>a+c,0)/E.dAbs.length:Infinity;
   // confirmations : on n'entre qu'après une clôture favorable avec un delta dans le bon sens
   E.cvd.push(E.cvd[E.cvd.length-1]+d);if(E.cvd.length>200)E.cvd.shift();
