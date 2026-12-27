@@ -73,25 +73,28 @@ async function run(days){
   const d0=new Date();d0.setUTCHours(0,0,0,0);const list=[];const off=+(P.get('from')||0);
   if(P.get('start')){const s0=Date.parse(P.get('start')+'T00:00:00Z');for(let k=0;k<days;k++)list.push(new Date(s0+k*864e5).toISOString().slice(0,10))}
   else for(let k=days+1+off;k>=2+off;k--){const d=new Date(d0-k*864e5);list.push(d.toISOString().slice(0,10))}
-  let tot=0,done=0;
+  let tot=0,done=0;window.MISS=[];const miss=window.MISS;
   for(const day of list){
     let C=await cget(SYM+'|'+day);
     if(!C){status(`Téléchargement du ${day} (${done+1}/${list.length})…`);
-      let u8;try{const r=await fetch(`https://data.binance.vision/data/futures/um/daily/aggTrades/${SYM}/${SYM}-aggTrades-${day}.zip`);if(!r.ok){status(day+' indisponible, ignoré');done++;continue}u8=new Uint8Array(await r.arrayBuffer())}catch(e){done++;continue}
+      // jusqu'à 4 essais : une journée qui manque fausse les résultats, elle est notée dans « miss »
+      let u8=null,why='';for(let a=0;a<4&&!u8;a++){if(a)await new Promise(r=>setTimeout(r,[0,5e3,20e3,60e3][a]));
+        try{const r=await fetch(`https://data.binance.vision/data/futures/um/daily/aggTrades/${SYM}/${SYM}-aggTrades-${day}.zip`);if(r.status===404){why='absent';break}if(!r.ok){why='HTTP '+r.status;continue}u8=new Uint8Array(await r.arrayBuffer())}catch(e){why=e.message}}
+      if(!u8){miss.push(day+' ('+why+')');status(day+' indisponible ('+why+'), ignoré');done++;continue}
       const z=unzipSync(u8);u8=null;const D=parse(Object.values(z)[0]);C=compact(D);await cput(SYM+'|'+day,C)}
     status(`Rejeu du ${day} (${done+1}/${list.length}) : ${C.n.toLocaleString('fr-FR')} paquets (${C.raw.toLocaleString('fr-FR')} trades)…`);
     for(let i=0;i<C.n;i++){const t=C.T[i]*1000,p=C.L[i]*C.base,q=C.Q[i],b=C.B[i]===1;for(const e of F)e.feed(t,p,q,b);
       if((i&65535)===0){$('bar').firstChild.style.width=((done+i/C.n)/list.length*100)+'%';await yieldNow()}}
     tot+=C.raw;done++;show(F,list,done,tot)}
   await cput('res|'+TAG,{at:Date.now(),days:list,cfg:CFG,T:names.map((n,i)=>exportT(F[i].J))});
-  status(`Terminé : ${list.length} jours, ${tot.toLocaleString('fr-FR')} trades Binance rejoués.`);$('bar').firstChild.style.width='100%';$('go').disabled=false}
+  status(`Terminé : ${list.length-miss.length}/${list.length} jours, ${tot.toLocaleString('fr-FR')} trades Binance rejoués.`+(miss.length?' Manquants : '+miss.join(', '):''));$('bar').firstChild.style.width='100%';$('go').disabled=false}
 function show(F,list,done,tot){const R={};let h='<table><tr><th>Réglage</th><th>Trades</th><th>Réussite</th><th>Net 0,01 BTC</th><th>Retest</th><th>Cassure</th><th>Absorption</th><th>Divergence</th><th>Sens CVD / contre</th></tr>';
   const wr=s=>s?`${s.ok}/${s.ok+s.ko+s.ex} · ${Math.round(s.net/100)} $`:'–';
   names.forEach((n,i)=>{const J=F[i].J,s=stats(J,0,BTCFG['c'+i].fee);const ok=Object.entries(s.sc).filter(([k])=>k[0]==='S').reduce((a,[,v])=>a+v.ok,0);
     R[n]={...s,grid:i===0?grid(J):undefined};
     h+=`<tr><td>${n}</td><td>${s.n}</td><td>${s.n?Math.round(ok/s.n*100):0} %</td><td class="${s.net>=0?'ok':'ko'}">${(s.net/100).toFixed(2)} $</td><td>${wr(s.sc.S2)}</td><td>${wr(s.sc.S3)}</td><td>${wr(s.sc.S1)}</td><td>${wr(s.sc.S4)}</td><td>${wr(s.sc.cvdA)} / ${wr(s.sc.cvdC)}</td></tr>`});
   h+='</table>';const g=R[names[0]].grid;if(g){const b=[...g].sort((a,b)=>b.net-a.net).slice(0,5);h+='<p class="mut">Meilleures cibles/stops fixes rejoués sur les trades du réglage actuel (1 BTC) : '+b.map(x=>`${x.tp}/${x.sl} → ${x.w}/${x.n}, ${x.net} $`).join(' · ')+'</p>'}
-  $('res').innerHTML=h;try{localStorage.setItem('ofj-bt-'+TAG,JSON.stringify({at:Date.now(),days:list,done,tot,R:Object.fromEntries(Object.entries(R).map(([k,v])=>[k,{n:v.n,net:Math.round(v.net),ok:Object.entries(v.sc).filter(([q])=>q[0]==='S').reduce((a,[,x])=>a+x.ok,0)}]))}))}catch(e){}}
+  $('res').innerHTML=h;try{localStorage.setItem('ofj-bt-'+TAG,JSON.stringify({at:Date.now(),days:list,done,tot,miss:window.MISS||[],R:Object.fromEntries(Object.entries(R).map(([k,v])=>[k,{n:v.n,net:Math.round(v.net),ok:Object.entries(v.sc).filter(([q])=>q[0]==='S').reduce((a,[,x])=>a+x.ok,0)}]))}))}catch(e){}}
 $('go').onclick=()=>run(Math.max(1,Math.min(60,+$('days').value||7)));
 if(P.get('auto'))run(+P.get('auto'));
 </script>
