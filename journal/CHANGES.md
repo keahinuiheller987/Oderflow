@@ -38,6 +38,11 @@ Chaque changement de règle remet les statistiques à zéro (l'ancien journal es
 
   **Bilan j18 sur 26 semaines (27/06 → 25/12)** : ~960 trades, ~38 % de réussite, environ **−655 $ pour 0,01 BTC** (−0,7 $ par trade). Été (27/06–21/08) −285 $, 22/08–16/10 −193 $, 17/10–25/12 −177 $. Aucune variante testée n'est gagnante sur la plupart des périodes : **rien n'a été mis en direct** (le journal reste en j18, qui sert désormais de mesure, pas de stratégie validée).
 
+- **Recherche élargie (27/12, suite)** — export de toutes les bougies 15 min (option `bars`, IndexedDB `bars|<tag>`) avec delta, CVD, déséquilibres empilés, absorptions et position du POC, puis test rapide de ~14 familles de signaux × 6 sorties (entrée à l'ouverture suivante, stop/cible en bougies moyennes, sortie au temps). Les signaux du moteur actuel (S1, S2, S3, S4, dans le sens du CVD ou contre) n'ont aucune dérive qui dépasse les frais, à 4, 16 ou 48 bougies.
+
+  **Une piste ressort : S5 « cassure 24 h confirmée par le CVD »** — le prix casse le plus haut (plus bas) des 96 dernières bougies **et** le CVD fait lui aussi un nouveau plus haut (plus bas) sur 96 bougies ; stop 3 bougies moyennes, cible 6, sortie au bout de 24 h. Sur 27/06–25/12, rejeu sur bougies : 160 trades, 47 %, +246 $ pour 0,01 BTC, positif les 6 mois, à l'achat comme à la vente, encore positif avec des frais doublés. La cassure du prix **sans** la condition CVD fait −2 $ à +72 $ : la confirmation par le flux d'ordres apporte l'avantage. Voisins (12 à 24 h, stop 2,5 à 3,5, cible 5 à 7) : 16 sur 18 positifs.
+  Avec le vrai moteur (tick par tick, bougie moyenne sur 14 bougies) sur la même période : 24 h 3/6 +35 $ (201 trades, 38 %) · 24 h 3/7 +144 $ (190) · 12 h 3/6 +92 $ (299) · 16 h 3/6 +97 $ (262) · 24 h 3,5/6 +66 $ · 24 h 2,5/6 −87 $. Octobre perd dans toutes les variantes. **En cours de vérification sur janvier–juin 2026 (jamais vu).**
+
 ## Pistes en cours (mis à jour le 27/12, 10h heure de Tahiti)
 
 - **Données** : 182 journées BTCUSDT (27/06 → 25/12) et 14 journées ETHUSDT (12–25/12) sont en cache dans le navigateur (IndexedDB `ofj-btc`) : un rejeu de 2 semaines prend 2 à 5 minutes, sans téléchargement. Réglages enregistrés : `localStorage['ofj-btcfg-B'…'H']`.
