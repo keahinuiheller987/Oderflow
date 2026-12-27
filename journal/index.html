@@ -239,6 +239,8 @@ function idea(sc,z,side,entry,stop,t,cx,tgt){
   // une seule position à la fois, comme un vrai trader : pas d'empilement ni d'achat et de vente en même temps
   // options réservées au backtest : séances autorisées, force du delta de la bougie
   if(BT&&S.sess&&!(cx&&S.sess.includes(cx.se)))return;
+  // backtest : amplitude de la tendance sur 16 h (64 bougies), en bougies moyennes, entre tMin et tMax
+  if(BT&&(S.tMin||S.tMax)){const v=Math.abs(ctxX()[1]);if(S.tMin&&v<S.tMin||S.tMax&&v>=S.tMax)return}
   if(BT&&S.dsMode&&cx&&(S.dsMode==='fort')!==!!cx.ds)return;
   if(S.onePos!==false&&E.pend.length){E.dup=(E.dup||0)+1;return}
   if(S.onePos===false&&E.pend.some(p=>p.side===side&&Math.floor(p.t/TF[S.tf])===Math.floor(t/TF[S.tf]))){E.dup=(E.dup||0)+1;return}
