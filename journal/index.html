@@ -233,12 +233,21 @@ function idea(sc,z,side,entry,stop,t,cx,tgt){
   if(S.minRange){const bs=E.bars.slice(-16);if(bs.length>=8){const hi=Math.max(...bs.map(x=>x.h)),lo=Math.min(...bs.map(x=>x.l)),atr=bs.reduce((x,y)=>x+y.h-y.l,0)/bs.length;if(hi-lo<S.minRange*atr)return}}
   // un seul trade par bougie et par sens : deux zones voisines ne doivent pas compter le même trade deux fois
   // une seule position à la fois, comme un vrai trader : pas d'empilement ni d'achat et de vente en même temps
+  // options réservées au backtest : séances autorisées, force du delta de la bougie
+  if(BT&&S.sess&&!(cx&&S.sess.includes(cx.se)))return;
+  if(BT&&S.dsMode&&cx&&(S.dsMode==='fort')!==!!cx.ds)return;
   if(S.onePos!==false&&E.pend.length){E.dup=(E.dup||0)+1;return}
   if(S.onePos===false&&E.pend.some(p=>p.side===side&&Math.floor(p.t/TF[S.tf])===Math.floor(t/TF[S.tf]))){E.dup=(E.dup||0)+1;return}
   const id=[sc,z.kind,z.t,Math.round(entry/step()),side,S.sym,S.tf].join('|');
   if(E.pend.some(i=>i.id===id)||J.some(i=>i.id===id))return;
   const I={v:3,id,sc,kind:z.kind,zs:z.side,zlo:z.lo,zhi:z.hi,side,entry,stop,tgt:tgt??TG(),mode:S.mode,t,sym:S.sym,tf:S.tf,n:E.n,st:'pend',cx,path:[]};E.pend.push(I);E.trk.push(I);dirty=true;
+  if(BT)I.x=ctxX();
 }
+/* backtest : contexte chiffré au moment de l'entrée (tendance 4 h et 16 h, amplitude, pente du CVD), en bougies moyennes */
+function ctxX(){const bs=E.bars,L=bs.length,c=bs[L-1].c,rb=bs.slice(-15),atr=rb.reduce((x,y)=>x+y.h-y.l,0)/Math.max(1,rb.length)||1,r=v=>Math.round(v*10)/10;
+  const tr=k=>L>k?r((c-bs[L-1-k].c)/atr):0,w=bs.slice(-16),rng=r((Math.max(...w.map(x=>x.h))-Math.min(...w.map(x=>x.l)))/atr);
+  const ad=E.dAbs.length?E.dAbs.reduce((a,v)=>a+v,0)/E.dAbs.length:1,sl=r((E.cvd[E.cvd.length-1]-E.cvd[Math.max(0,E.cvd.length-7)])/ad);
+  return [tr(16),tr(64),rng,sl,Math.round(atr)]}
 const snap=t0=>E.bars.filter(b=>b.t>=t0-15*TF[S.tf]).slice(-80).map(b=>[b.t,b.o,b.h,b.l,b.c]);
 function resolve(I,st,t){I.st=st;I.end=t;I.endP=st==='ok'?(I.side?I.entry+I.tgt:I.entry-I.tgt):st==='ko'?I.stop:E.lastP;I.snap=snap(I.t);I.snapAt=E.n+6;E.snapQ.push(I);for(let k=300;k<J.length;k++)delete J[k].snap;E.pend=E.pend.filter(x=>x!==I);J.unshift(I);if(J.length>3000)J.length=3000;store('ofj-log',J);dirty=true}
 
@@ -276,7 +285,7 @@ function closeBar(b){setTimeout(saveState,0);
   if(F.poc!==null)addZone({kind:'np',lo:F.poc*st-st/2,hi:F.poc*st+st/2,t:b.t});
   hvnRefresh(b.t);
   E.dAbs.push(Math.abs(d));if(E.dAbs.length>20)E.dAbs.shift();E.prev=b;
-  for(const I of [...E.pend])if(E.n-I.n>EXPIRE)resolve(I,'ex',b.t+TF[S.tf]);
+  for(const I of [...E.pend])if(E.n-I.n>(BT&&S.exp||EXPIRE))resolve(I,'ex',b.t+TF[S.tf]);
   if(E.snapQ.length){let ch=false;E.snapQ=E.snapQ.filter(I=>{if(E.n<I.snapAt)return true;I.snap=snap(I.t);delete I.snapAt;ch=true;return false});if(ch){store('ofj-log',J);dirty=true}}
 }
 function onPrice(t,p){
@@ -288,6 +297,8 @@ function onPrice(t,p){
       const side=z.kind==='si'&&z.side===z.from?z.side:z.from;
       E.cand.push({sc:'S2',z,side,n:E.n})}}
   for(const I of [...E.pend]){
+    // backtest : stop ramené au point d'entrée (frais couverts) quand le gain latent atteint S.be × la cible
+    if(BT&&S.be&&!I.be&&(I.side?p-I.entry:I.entry-p)>=S.be*I.tgt){I.be=1;const m=(S.beOff??2*FEE())*I.entry;I.stop=I.side?I.entry+m:I.entry-m}
     if(I.side){if(p>=I.entry+I.tgt)resolve(I,'ok',t);else if(p<=I.stop)resolve(I,'ko',t)}
     else{if(p<=I.entry-I.tgt)resolve(I,'ok',t);else if(p>=I.stop)resolve(I,'ko',t)}}
 }

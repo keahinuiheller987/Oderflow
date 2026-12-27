@@ -24,7 +24,7 @@ iframe{display:none}
 const $=id=>document.getElementById(id);
 const P=new URLSearchParams(location.search);
 // réglages comparés ; base = règles du journal en ligne
-const BASE={ex:'binancef',sym:'BTCUSDT',mult:5,fee:0.06,mode:'zones',tf:'15m',tgt:{},stp:{}};
+const BASE={ex:'binancef',sym:P.get('sym')||'BTCUSDT',mult:5,fee:0.06,mode:'zones',tf:'15m',tgt:{},stp:{}};
 let CFG=P.get('cfg')?JSON.parse(P.get('cfg')):{
   'actuel':{},
   'stop 0,5 bougie':{kAtr:0.5},
@@ -35,7 +35,7 @@ let CFG=P.get('cfg')?JSON.parse(P.get('cfg')):{
 };
 window.BTCFG={};const names=Object.keys(CFG);names.forEach((n,i)=>BTCFG['c'+i]={...BASE,...CFG[n],tgt:{...(CFG[n].tgt||{})},stp:{...(CFG[n].stp||{})}});
 const yieldNow=()=>new Promise(r=>{const c=new MessageChannel();c.port1.onmessage=()=>r();c.port2.postMessage(0)});
-const status=t=>{$('st').textContent=t;try{localStorage.setItem('ofj-bt-status',t)}catch(e){}};
+const status=t=>{$('st').textContent=t;try{localStorage.setItem('ofj-bt-status-'+(P.get('tag')||'bt'),t)}catch(e){}};
 async function frames(){return Promise.all(names.map((n,i)=>new Promise(r=>{const f=document.createElement('iframe');f.src='index.html?bt=c'+i+'&v='+Date.now();f.onload=()=>r(f.contentWindow.__bt);document.body.appendChild(f)})))}
 function parse(u8){ // CSV agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker
   let n=0;for(let i=0;i<u8.length;i++)if(u8[i]===10)n++;
@@ -46,8 +46,20 @@ function parse(u8){ // CSV agg_trade_id,price,quantity,first_trade_id,last_trade
     skip();const p=num();i++;const q=num();i++;skip();skip();const t=num();i++;const m=u8[i]===116||u8[i]===84;while(i<u8.length&&u8[i]!==10)i++;i++;
     T[k]=t;Pr[k]=p;Q[k]=q;B[k]=m?0:1;k++}
   return {T,Pr,Q,B,n:k}}
-function stats(J,lastP){const fee=0.0012,out={n:0,net:0,sc:{}};
-  for(const I of J){if(I.st==='pend')continue;const g=I.st==='ok'?I.tgt:I.st==='ko'?-Math.abs(I.entry-I.stop):(I.side?I.endP-I.entry:I.entry-I.endP),v=g-I.entry*fee;
+const SYM=P.get('sym')||'BTCUSDT',TAG=P.get('tag')||'bt';
+/* cache des journées déjà téléchargées (base IndexedDB à part, jamais celle du journal) : trades regroupés par seconde, sens et niveau de prix */
+const CDB=new Promise(r=>{try{const q=indexedDB.open('ofj-btc',1);q.onupgradeneeded=()=>q.result.createObjectStore('d');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
+async function cget(k){const db=await CDB;if(!db)return null;return new Promise(r=>{try{const q=db.transaction('d').objectStore('d').get(k);q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)}catch(e){r(null)}})}
+async function cput(k,v){const db=await CDB;if(!db)return;await new Promise(r=>{try{const t=db.transaction('d','readwrite');t.objectStore('d').put(v,k);t.oncomplete=t.onerror=t.onabort=r}catch(e){r()}})}
+function compact(D){const base=Math.pow(10,Math.floor(Math.log10(D.Pr[0]))-4),T=new Uint32Array(D.n),L=new Int32Array(D.n),Q=new Float32Array(D.n),B=new Uint8Array(D.n);let k=0,sec=-1,M=new Map();
+  for(let i=0;i<D.n;i++){const s=Math.floor(D.T[i]/1000),l=Math.round(D.Pr[i]/base),key=l*2+D.B[i];if(s!==sec){sec=s;M.clear()}
+    const j=M.get(key);if(j!==undefined){Q[j]+=D.Q[i];continue}M.set(key,k);T[k]=s;L[k]=l;Q[k]=D.Q[i];B[k]=D.B[i];k++}
+  return {base,n:k,raw:D.n,T:T.slice(0,k),L:L.slice(0,k),Q:Q.slice(0,k),B:B.slice(0,k)}}
+const gross=I=>I.st==='ok'?I.tgt:(I.side?I.endP-I.entry:I.entry-I.endP);
+// trades exportés pour l'analyse : heure, sens, entrée, risque, cible, issue, gain brut, contre CVD, delta fort, séance, absorption, contexte, chemin
+function exportT(J){return J.filter(I=>I.st!=='pend').map(I=>({t:I.t,sd:I.side,e:I.entry,r:Math.round(Math.abs(I.entry-I.stop)),tg:Math.round(I.tgt),st:I.st,g:Math.round(gross(I)),sc:I.sc,k:I.kind,cx:I.cx,x:I.x,be:I.be,p:I.path}))}
+function stats(J,lastP,f){const fee=2*(f??0.06)/100,out={n:0,net:0,sc:{}};
+  for(const I of J){if(I.st==='pend')continue;const g=gross(I),v=g-I.entry*fee;
     const s=out.sc[I.sc]=out.sc[I.sc]||{ok:0,ko:0,ex:0,net:0};s[I.st]++;s.net+=v;out.n++;out.net+=v;
     const a=I.cx&&I.cx.al?'cvdA':'cvdC',c=out.sc[a]=out.sc[a]||{ok:0,ko:0,ex:0,net:0};c[I.st]++;c.net+=v}
   return out}
@@ -58,23 +70,28 @@ function grid(J){ // rejoue cible/stop fixes sur les trades suivis
   return r}
 async function run(days){
   $('go').disabled=true;const F=await frames();const {unzipSync}=await import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js');
-  const d0=new Date();d0.setUTCHours(0,0,0,0);const list=[];const off=+(P.get('from')||0);for(let k=days+1+off;k>=2+off;k--){const d=new Date(d0-k*864e5);list.push(d.toISOString().slice(0,10))}
+  const d0=new Date();d0.setUTCHours(0,0,0,0);const list=[];const off=+(P.get('from')||0);
+  if(P.get('start')){const s0=Date.parse(P.get('start')+'T00:00:00Z');for(let k=0;k<days;k++)list.push(new Date(s0+k*864e5).toISOString().slice(0,10))}
+  else for(let k=days+1+off;k>=2+off;k--){const d=new Date(d0-k*864e5);list.push(d.toISOString().slice(0,10))}
   let tot=0,done=0;
-  for(const day of list){status(`Téléchargement du ${day} (${done+1}/${list.length})…`);
-    let u8;try{const r=await fetch(`https://data.binance.vision/data/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-${day}.zip`);if(!r.ok){status(day+' indisponible, ignoré');done++;continue}u8=new Uint8Array(await r.arrayBuffer())}catch(e){done++;continue}
-    const z=unzipSync(u8);u8=null;const csv=Object.values(z)[0];const D=parse(csv);
-    status(`Rejeu du ${day} : ${D.n.toLocaleString('fr-FR')} trades…`);
-    for(let i=0;i<D.n;i++){const t=D.T[i],p=D.Pr[i],q=D.Q[i],b=D.B[i]===1;for(const e of F)e.feed(t,p,q,b);
-      if((i&65535)===0){$('bar').firstChild.style.width=((done+i/D.n)/list.length*100)+'%';await yieldNow()}}
-    tot+=D.n;done++;show(F,list,done,tot)}
+  for(const day of list){
+    let C=await cget(SYM+'|'+day);
+    if(!C){status(`Téléchargement du ${day} (${done+1}/${list.length})…`);
+      let u8;try{const r=await fetch(`https://data.binance.vision/data/futures/um/daily/aggTrades/${SYM}/${SYM}-aggTrades-${day}.zip`);if(!r.ok){status(day+' indisponible, ignoré');done++;continue}u8=new Uint8Array(await r.arrayBuffer())}catch(e){done++;continue}
+      const z=unzipSync(u8);u8=null;const D=parse(Object.values(z)[0]);C=compact(D);await cput(SYM+'|'+day,C)}
+    status(`Rejeu du ${day} (${done+1}/${list.length}) : ${C.n.toLocaleString('fr-FR')} paquets (${C.raw.toLocaleString('fr-FR')} trades)…`);
+    for(let i=0;i<C.n;i++){const t=C.T[i]*1000,p=C.L[i]*C.base,q=C.Q[i],b=C.B[i]===1;for(const e of F)e.feed(t,p,q,b);
+      if((i&65535)===0){$('bar').firstChild.style.width=((done+i/C.n)/list.length*100)+'%';await yieldNow()}}
+    tot+=C.raw;done++;show(F,list,done,tot)}
+  await cput('res|'+TAG,{at:Date.now(),days:list,cfg:CFG,T:names.map((n,i)=>exportT(F[i].J))});
   status(`Terminé : ${list.length} jours, ${tot.toLocaleString('fr-FR')} trades Binance rejoués.`);$('bar').firstChild.style.width='100%';$('go').disabled=false}
 function show(F,list,done,tot){const R={};let h='<table><tr><th>Réglage</th><th>Trades</th><th>Réussite</th><th>Net 0,01 BTC</th><th>Retest</th><th>Cassure</th><th>Absorption</th><th>Sens CVD / contre</th></tr>';
   const wr=s=>s?`${s.ok}/${s.ok+s.ko+s.ex} · ${Math.round(s.net/100)} $`:'–';
-  names.forEach((n,i)=>{const J=F[i].J,s=stats(J);const ok=Object.entries(s.sc).filter(([k])=>k[0]==='S').reduce((a,[,v])=>a+v.ok,0);
+  names.forEach((n,i)=>{const J=F[i].J,s=stats(J,0,BTCFG['c'+i].fee);const ok=Object.entries(s.sc).filter(([k])=>k[0]==='S').reduce((a,[,v])=>a+v.ok,0);
     R[n]={...s,grid:i===0?grid(J):undefined};
     h+=`<tr><td>${n}</td><td>${s.n}</td><td>${s.n?Math.round(ok/s.n*100):0} %</td><td class="${s.net>=0?'ok':'ko'}">${(s.net/100).toFixed(2)} $</td><td>${wr(s.sc.S2)}</td><td>${wr(s.sc.S3)}</td><td>${wr(s.sc.S1)}</td><td>${wr(s.sc.cvdA)} / ${wr(s.sc.cvdC)}</td></tr>`});
   h+='</table>';const g=R[names[0]].grid;if(g){const b=[...g].sort((a,b)=>b.net-a.net).slice(0,5);h+='<p class="mut">Meilleures cibles/stops fixes rejoués sur les trades du réglage actuel (1 BTC) : '+b.map(x=>`${x.tp}/${x.sl} → ${x.w}/${x.n}, ${x.net} $`).join(' · ')+'</p>'}
-  $('res').innerHTML=h;try{localStorage.setItem('ofj-bt',JSON.stringify({at:Date.now(),days:list,done,tot,cfg:CFG,R}))}catch(e){}}
+  $('res').innerHTML=h;try{localStorage.setItem('ofj-bt-'+TAG,JSON.stringify({at:Date.now(),days:list,done,tot,R:Object.fromEntries(Object.entries(R).map(([k,v])=>[k,{n:v.n,net:Math.round(v.net),ok:Object.entries(v.sc).filter(([q])=>q[0]==='S').reduce((a,[,x])=>a+x.ok,0)}]))}))}catch(e){}}
 $('go').onclick=()=>run(Math.max(1,Math.min(60,+$('days').value||7)));
 if(P.get('auto'))run(+P.get('auto'));
 </script>
