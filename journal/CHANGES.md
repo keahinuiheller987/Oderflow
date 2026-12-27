@@ -41,16 +41,19 @@ Chaque changement de règle remet les statistiques à zéro (l'ancien journal es
 - **Recherche élargie (27/12, suite)** — export de toutes les bougies 15 min (option `bars`, IndexedDB `bars|<tag>`) avec delta, CVD, déséquilibres empilés, absorptions et position du POC, puis test rapide de ~14 familles de signaux × 6 sorties (entrée à l'ouverture suivante, stop/cible en bougies moyennes, sortie au temps). Les signaux du moteur actuel (S1, S2, S3, S4, dans le sens du CVD ou contre) n'ont aucune dérive qui dépasse les frais, à 4, 16 ou 48 bougies.
 
   **Une piste ressort : S5 « cassure 24 h confirmée par le CVD »** — le prix casse le plus haut (plus bas) des 96 dernières bougies **et** le CVD fait lui aussi un nouveau plus haut (plus bas) sur 96 bougies ; stop 3 bougies moyennes, cible 6, sortie au bout de 24 h. Sur 27/06–25/12, rejeu sur bougies : 160 trades, 47 %, +246 $ pour 0,01 BTC, positif les 6 mois, à l'achat comme à la vente, encore positif avec des frais doublés. La cassure du prix **sans** la condition CVD fait −2 $ à +72 $ : la confirmation par le flux d'ordres apporte l'avantage. Voisins (12 à 24 h, stop 2,5 à 3,5, cible 5 à 7) : 16 sur 18 positifs.
-  Avec le vrai moteur (tick par tick, bougie moyenne sur 14 bougies) sur la même période : 24 h 3/6 +35 $ (201 trades, 38 %) · 24 h 3/7 +144 $ (190) · 12 h 3/6 +92 $ (299) · 16 h 3/6 +97 $ (262) · 24 h 3,5/6 +66 $ · 24 h 2,5/6 −87 $. Octobre perd dans toutes les variantes. **En cours de vérification sur janvier–juin 2026 (jamais vu).**
+  Avec le vrai moteur (tick par tick, bougie moyenne sur 14 bougies) sur la même période : 24 h 3/6 +35 $ (201 trades, 38 %) · 24 h 3/7 +144 $ (190) · 12 h 3/6 +92 $ (299) · 16 h 3/6 +97 $ (262) · 24 h 3,5/6 +66 $ · 24 h 2,5/6 −87 $. Octobre perd dans toutes les variantes.
+  **Vérification sur 2026 jamais vu (rejeu sur bougies, règle figée 24 h, 3/6, sortie à 24 h)** : 15/02–31/03 **−58 $** (42 trades, 38 %) ; 01/04–26/06 **−75 $** (79 trades, 35 %, avril et mai négatifs). Voisins 12–16 h : de −75 $ à +27 $. La cassure sans CVD fait +26 $ et +33 $ sur ces périodes : la confirmation CVD n'apporte plus rien. Filtre de volatilité (bougie moyenne ≥ 1,5 × sa moyenne sur 30 jours) : +209 $ sur juillet–décembre mais −1 $ sur mai–juin. **S5 est rejeté** ; le code reste dans le moteur, inactif (`s5`), pour de futurs tests.
 
-## Pistes en cours (mis à jour le 27/12, 10h heure de Tahiti)
+## Pistes en cours (mis à jour le 27/12, 12h20 heure de Tahiti)
 
-- **Données** : 182 journées BTCUSDT (27/06 → 25/12) et 14 journées ETHUSDT (12–25/12) sont en cache dans le navigateur (IndexedDB `ofj-btc`) : un rejeu de 2 semaines prend 2 à 5 minutes, sans téléchargement. Réglages enregistrés : `localStorage['ofj-btcfg-B'…'H']`.
-- **Constat** : le retest des zones (HVN, POC nu, déséquilibres) ne prédit pas la suite du prix sur 15 min. Le brut est proche de zéro (positif en novembre–décembre, négatif l'été et en octobre) et les frais (≈ 0,65 $ par trade pour 0,01 BTC) le rendent perdant. Les filtres de contexte trouvés a posteriori ne tiennent pas sur les périodes jamais vues.
-- **À tester ensuite** (chaque idée : réglée sur 17/10–25/12, vérifiée sur 27/06–16/10) :
-  1. entrée à cours limité sur la zone (au lieu de la clôture de confirmation) : meilleur prix, moins de frais de spread ;
-  2. sortie au temps (fermer après N bougies) au lieu d'une cible de zone, vu que la dérive après l'entrée est faible ;
-  3. scénarios de continuation (suivi de tendance) en marché directionnel, puisque le sens qui marche s'inverse selon le régime ; mesurer le régime sur 1 à 3 jours (rendement / somme des amplitudes) ;
-  4. scénario 4 assoupli (`s4ab:false` ou `s4z:false`) pour avoir assez de signaux ;
-  5. unités plus longues avec cibles plus grandes (4 h) pour diluer les frais ;
-  6. vérifier en direct : le journal j18 continue de compter, comparer chaque semaine au backtest de la même semaine (écart moteur direct / rejeu).
+- **Bilan du 27/12** : aucune stratégie testée n'est gagnante sur la plupart des périodes. j18 perd sur 26 semaines (−655 $ pour 0,01 BTC). S5 (cassure 24 h + CVD), la seule piste positive les 6 mois de juillet à décembre, perd sur février–juin 2026. Le journal en direct reste en j18 (8 trades le 27/12, 2 gagnants, −11,5 $), comme mesure.
+- **Données en cache** (IndexedDB `ofj-btc`, rejeu très rapide) : BTCUSDT jour par jour de mi-février au 25/12/2026 ; bougies 15 min avec order flow : `bars|BAR` (27/06–25/12), `bars|BAR2` (15/02–31/03), `bars|BAR3` (01/04–15/05), `bars|BAR4` (16/05–26/06), et `bars|BAR1` (01/01–14/02) si son téléchargement s'est terminé. Méthode efficace : tester d'abord sur ces bougies (quelques secondes), puis seulement avec le vrai moteur.
+- **Familles déjà écartées** (pas de dérive au-delà des frais) : retest de zone (avec ou contre CVD), cassure de zone, absorption, divergence CVD, déséquilibres empilés, POC, tendance du CVD sur 24 h ; 30 min et 1 h ; filtres séance, tendance 4 h/16 h, range, volatilité.
+- **Testé aussi le 27/12, rejeté** :
+  - impulsion de delta > 3 × la moyenne, bougie dans le même sens, tenue 24 h : +218 $ sur juillet–décembre, mais +5 $ sur 15/02–31/03 et −98 $ sur avril–juin ; très sensible à la durée (12 h : −520 $) ;
+  - cassures de 2, 3 et 5 jours, avec ou sans CVD, sorties 4/8, 6/12 ou au temps (3 jours) : aucune variante positive sur les trois périodes (souvent moins de 30 trades par période).
+- **À tester ensuite** :
+  1. un autre marché (ETHUSDT, SOLUSDT) avec les mêmes bougies d'order flow, pour voir si une famille marche ailleurs ;
+  2. des signaux qui ne viennent pas seulement des bougies : déséquilibre du carnet ou liquidations (non disponibles dans data.binance.vision aggTrades ; à chercher : bookTicker, metrics/openInterest dans data.binance.vision) ;
+  3. réduire le coût : les frais de 0,12 % aller-retour mangent tout avantage de moins de ~65 $ par BTC ; vérifier le vrai coût sur Capital.com (spread selon l'heure) ;
+  4. le journal en direct reste en j18 tant qu'aucune règle ne gagne sur la plupart des périodes.
