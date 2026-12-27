@@ -31,16 +31,21 @@ Chaque changement de règle remet les statistiques à zéro (l'ancien journal es
   - cible maximale (rrMax 1,5, réglée sur 12–25/12) : perd sur 14/11–11/12 (−65 $ contre −63 $) ;
   - « contre la tendance 4 h + séances US/nuit » (positif 6 semaines sur 6 sur 14/11–25/12, +112 $ sur 86 trades en tri a posteriori) : **échoue sur les 4 semaines d'octobre–novembre jamais vues** (−42 $ sur 56 trades) ;
   - unités 30 min et 1 h (j18 et 3 scénarios) : toutes perdantes sur 10 semaines ;
-  - scénario 4 (divergence CVD + absorption) : 4 signaux en 2 semaines, trop rare tel quel.
+  - scénario 4 (divergence CVD + absorption) : 4 signaux en 2 semaines, trop rare tel quel ;
+  - ETHUSDT (12–25/12) : j18 et variantes légèrement perdants aussi ;
+  - retest sans filtre CVD : le sens du CVD qui marche s'inverse selon la période (octobre : « avec » −4 $, « contre » −97 $ ; 28/11–25/12 : « avec » −74 $, « contre » +17 $) ;
+  - **amplitude de la tendance 16 h entre 4 et 8 bougies moyennes** (`tMin`/`tMax`, repérée a posteriori sur 17/10–25/12) : en vrai moteur 17/10–25/12 −2 $ (161 trades) ; 22/08–16/10 −29 $ (101 trades, 3 blocs de 2 semaines sur 4 positifs) ; **27/06–21/08 −124 $ (107 trades, 4 blocs sur 4 négatifs)**. Rejeté.
 
-## Pistes en cours (mis à jour le 26/12, 16h20 heure de Tahiti)
+  **Bilan j18 sur 26 semaines (27/06 → 25/12)** : ~960 trades, ~38 % de réussite, environ **−655 $ pour 0,01 BTC** (−0,7 $ par trade). Été (27/06–21/08) −285 $, 22/08–16/10 −193 $, 17/10–25/12 −177 $. Aucune variante testée n'est gagnante sur la plupart des périodes : **rien n'a été mis en direct** (le journal reste en j18, qui sert désormais de mesure, pas de stratégie validée).
 
-- **Voisins de j18** (cfg : j18 ; kAtr 0,7 ; kAtr 1,5 ; kRR 1,0 ; kRR 0,5), net pour 0,01 BTC :
-  - semaine du 27/11 au 03/12 (from=21) : j18 −5 $ (43 trades) · stop 0,7 −31 $ · stop 1,5 +5 $ · filtre 1,0 +21 $ (34 trades) · filtre 0,5 −11 $.
-  - semaines from=0, 7 et 14 : lancées mais interrompues (ordinateur éteint) → **à relancer**.
-  - Premières indications : un stop serré coûte cher ; stop plus large et filtre plus strict à confirmer sur les autres semaines.
-- **Nouveaux filtres ajoutés au moteur, pas encore testés** :
-  - `htf` (nombre de bougies, par ex. 16 = 4 h) + `htfMode` 'avec' | 'contre' : tendance de fond ;
-  - `minRange` (par ex. 3) : pas de trade si l'amplitude des 16 dernières bougies est inférieure à minRange × bougie moyenne (marché en range).
-- **Idée vue dans une vidéo (26/12)** : divergence prix / CVD (le prix fait un plus haut, le CVD baisse) + grosse absorption sur une zone d'offre ou de demande → entrée contre le mouvement, stop au-delà de l'absorption, cible sur la zone opposée. À coder comme nouveau scénario (S4) en mode backtest et à tester sur plusieurs semaines.
-- **Idées suivantes** : sorties partielles ou stop remonté au point d'entrée ; filtre de séance ; tester d'autres paires (ETHUSDT) ; plus d'historique (plusieurs mois) pour confirmer l'avantage du retest contre le CVD.
+## Pistes en cours (mis à jour le 27/12, 10h heure de Tahiti)
+
+- **Données** : 182 journées BTCUSDT (27/06 → 25/12) et 14 journées ETHUSDT (12–25/12) sont en cache dans le navigateur (IndexedDB `ofj-btc`) : un rejeu de 2 semaines prend 2 à 5 minutes, sans téléchargement. Réglages enregistrés : `localStorage['ofj-btcfg-B'…'H']`.
+- **Constat** : le retest des zones (HVN, POC nu, déséquilibres) ne prédit pas la suite du prix sur 15 min. Le brut est proche de zéro (positif en novembre–décembre, négatif l'été et en octobre) et les frais (≈ 0,65 $ par trade pour 0,01 BTC) le rendent perdant. Les filtres de contexte trouvés a posteriori ne tiennent pas sur les périodes jamais vues.
+- **À tester ensuite** (chaque idée : réglée sur 17/10–25/12, vérifiée sur 27/06–16/10) :
+  1. entrée à cours limité sur la zone (au lieu de la clôture de confirmation) : meilleur prix, moins de frais de spread ;
+  2. sortie au temps (fermer après N bougies) au lieu d'une cible de zone, vu que la dérive après l'entrée est faible ;
+  3. scénarios de continuation (suivi de tendance) en marché directionnel, puisque le sens qui marche s'inverse selon le régime ; mesurer le régime sur 1 à 3 jours (rendement / somme des amplitudes) ;
+  4. scénario 4 assoupli (`s4ab:false` ou `s4z:false`) pour avoir assez de signaux ;
+  5. unités plus longues avec cibles plus grandes (4 h) pour diluer les frais ;
+  6. vérifier en direct : le journal j18 continue de compter, comparer chaque semaine au backtest de la même semaine (écart moteur direct / rejeu).
