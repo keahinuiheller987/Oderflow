@@ -25,7 +25,7 @@ const $=id=>document.getElementById(id);
 const P=new URLSearchParams(location.search);
 // réglages comparés ; base = règles du journal en ligne
 const BASE={ex:'binancef',sym:P.get('sym')||'BTCUSDT',mult:5,fee:0.06,mode:'zones',tf:'15m',tgt:{},stp:{}};
-let CFG=P.get('cfg')?JSON.parse(P.get('cfg')):{
+let CFG=P.get('cfgk')?JSON.parse(localStorage.getItem('ofj-btcfg-'+P.get('cfgk'))):P.get('cfg')?JSON.parse(P.get('cfg')):{
   'actuel':{},
   'stop 0,5 bougie':{kAtr:0.5},
   'stop 1,5 bougie':{kAtr:1.5},
