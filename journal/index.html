@@ -160,12 +160,12 @@ let J=load('ofj-log',[]).filter(i=>i.v===3);
 if(!S.cut3&&!BT){S.cut3=true;store('ofj-log-old2',J);J=J.filter(i=>i.t>=Date.parse('2026-12-27T01:30:00Z'));store('ofj-log',J);store('ofj-set',S)}
 if(!S.cut2){S.cut2=true;store('ofj-log-old',J);J=J.filter(i=>i.t>=Date.parse('2026-12-26T07:30:00Z'));store('ofj-log',J);store('ofj-set',S)}
 if(!S.cut1){S.cut1=true;J=J.filter(i=>i.t>=Date.parse('2026-12-25T05:58:00Z'));store('ofj-log',J);store('ofj-set',S)}
-const TF={'1m':60e3,'5m':300e3,'15m':900e3};
+const TF={'1m':60e3,'5m':300e3,'15m':900e3,'30m':1800e3,'1h':3600e3};
 const EX={
   binancef:{rest:'https://fapi.binance.com/fapi/v1/aggTrades',ws:s=>`wss://fstream.binance.com/market/ws/${s.toLowerCase()}@aggTrade`},
   binance:{rest:'https://api.binance.com/api/v3/aggTrades',ws:s=>`wss://stream.binance.com:9443/ws/${s.toLowerCase()}@aggTrade`}
 };
-const SC={S1:'Rebond sur absorption',S2:'Retest de zone',S3:'Cassure'};
+const SC={S1:'Rebond sur absorption',S2:'Retest de zone',S3:'Cassure',S4:'Divergence CVD'};
 const ZN={si:'Déséquilibres',np:'POC nu',hvn:'HVN'};
 const MULTS=[1,2,5,10,20,50,100];
 
@@ -227,7 +227,7 @@ function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():ent
   if(best===null){E.noT++;return null}return{stop,tgt:best}}
 function idea(sc,z,side,entry,stop,t,cx,tgt){
   if(S.off&&S.off.includes(sc))return;
-  if(S.cvd==='contre'&&cx&&cx.al)return;
+  if(S.cvd==='contre'&&cx&&cx.al&&sc!=='S4')return;
   // options testées en backtest : tendance de fond (S.htf bougies) et marché en range
   if(S.htf){const bs=E.bars,k=Math.min(S.htf,bs.length-1);if(k>2){const up=bs[bs.length-1].c>bs[bs.length-1-k].c;if(S.htfMode==='avec'&&up!==!!side)return;if(S.htfMode==='contre'&&up===!!side)return}}
   if(S.minRange){const bs=E.bars.slice(-16);if(bs.length>=8){const hi=Math.max(...bs.map(x=>x.h)),lo=Math.min(...bs.map(x=>x.l)),atr=bs.reduce((x,y)=>x+y.h-y.l,0)/bs.length;if(hi-lo<S.minRange*atr)return}}
@@ -280,6 +280,13 @@ function closeBar(b){setTimeout(saveState,0);
   // Scénario 1 : absorption sur une HVN ou un POC nu
   F.ab.forEach(a=>{const p=a.l*st,z=E.zones.find(z=>!z.dead&&z.t<b.t&&p>=z.lo-2*st&&p<=z.hi+2*st);
     const pl=z&&plan(a.side,b.c,z,b);if(pl)idea('S1',z,a.side,b.c,pl.stop,b.t,{...ctxOf(a.side,[]),ab:true},pl.tgt)});
+  // Scénario 4 (backtest seulement, S.s4) : divergence prix / CVD (nouveau plus haut, CVD plus bas, ou l'inverse) avec une absorption à l'extrême de la bougie, sur une zone
+  if(S.s4){const N=S.s4N||12,bs=E.bars,L=bs.length,cv=E.cvd,cN=cv.length-1;if(L>N+1&&cN>N){
+    let hiK=1,hiV=-Infinity,loK=1,loV=Infinity;for(let k=1;k<=N;k++){const x=bs[L-1-k];if(x.h>hiV){hiV=x.h;hiK=k}if(x.l<loV){loV=x.l;loK=k}}
+    const dv=[b.h>hiV&&cv[cN]<cv[cN-hiK],b.l<loV&&cv[cN]>cv[cN-loK]];
+    for(const side of [0,1]){if(!dv[side])continue;const a=F.ab.find(x=>x.side===side);if(S.s4ab!==false&&!a)continue;
+      const p=side?b.l:b.h,z=E.zones.find(z=>!z.dead&&z.t<b.t&&p>=z.lo-2*st&&p<=z.hi+2*st);if(!z&&S.s4z!==false)continue;
+      const zz={kind:'div',lo:z?z.lo:b.l,hi:z?z.hi:b.h,t:b.t},pl=plan(side,b.c,zz,b);if(pl)idea('S4',zz,side,b.c,pl.stop,b.t,{...ctxOf(side,[]),ab:!!a},pl.tgt)}}}
   // nouvelles zones
   F.zs.forEach(z=>addZone({kind:'si',side:z.side,lo:(z.lo-.5)*st,hi:(z.hi+.5)*st,t:b.t}));
   if(F.poc!==null)addZone({kind:'np',lo:F.poc*st-st/2,hi:F.poc*st+st/2,t:b.t});
