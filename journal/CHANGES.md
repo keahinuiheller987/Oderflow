@@ -19,3 +19,14 @@ Chaque changement de règle remet les statistiques à zéro (l'ancien journal es
   | **Retest seul, contre CVD** | **+4 $** (34 trades) | **+29 $** (41) | **−6 $** (46) |
 
   La cassure perd chaque semaine ; l'absorption perd 2 semaines sur 3 ; les trades dans le sens du CVD perdent chaque semaine. L'avantage restant est faible (~+0,2 $ par trade en 0,01 BTC) : à confirmer en direct et sur plus d'historique.
+
+## Pistes en cours (mis à jour le 26/12, 16h20 heure de Tahiti)
+
+- **Voisins de j18** (cfg : j18 ; kAtr 0,7 ; kAtr 1,5 ; kRR 1,0 ; kRR 0,5), net pour 0,01 BTC :
+  - semaine du 27/11 au 03/12 (from=21) : j18 −5 $ (43 trades) · stop 0,7 −31 $ · stop 1,5 +5 $ · filtre 1,0 +21 $ (34 trades) · filtre 0,5 −11 $.
+  - semaines from=0, 7 et 14 : lancées mais interrompues (ordinateur éteint) → **à relancer**.
+  - Premières indications : un stop serré coûte cher ; stop plus large et filtre plus strict à confirmer sur les autres semaines.
+- **Nouveaux filtres ajoutés au moteur, pas encore testés** :
+  - `htf` (nombre de bougies, par ex. 16 = 4 h) + `htfMode` 'avec' | 'contre' : tendance de fond ;
+  - `minRange` (par ex. 3) : pas de trade si l'amplitude des 16 dernières bougies est inférieure à minRange × bougie moyenne (marché en range).
+- **Idées suivantes** : sorties partielles ou stop remonté au point d'entrée ; filtre de séance ; tester d'autres paires (ETHUSDT) ; plus d'historique (plusieurs mois) pour confirmer l'avantage du retest contre le CVD.
