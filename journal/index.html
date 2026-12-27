@@ -224,7 +224,11 @@ function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():ent
   // la zone la plus proche qui rapporte au moins autant que le risque, frais déduits
   let best=null;for(const y of E.zones){if(y===z||y.dead)continue;const dd=side?y.lo-entry:entry-y.hi;
     if(dd-fee>=(S.kRR??0.7)*(risk+fee)&&(best===null||dd<best))best=dd}
-  if(best===null){E.noT++;return null}return{stop,tgt:best}}
+  if(best===null){E.noT++;return null}
+  // backtest : cible trop lointaine (rrMax : pas de trade ; tgtCap : cible ramenée à tgtCap × le risque)
+  if(BT&&S.rrMax&&best>S.rrMax*risk){E.noT++;return null}
+  if(BT&&S.tgtCap&&best>S.tgtCap*risk)best=S.tgtCap*risk;
+  return{stop,tgt:best}}
 function idea(sc,z,side,entry,stop,t,cx,tgt){
   if(S.off&&S.off.includes(sc))return;
   if(S.cvd==='contre'&&cx&&cx.al&&sc!=='S4')return;
