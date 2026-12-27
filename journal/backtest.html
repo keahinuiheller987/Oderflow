@@ -86,6 +86,7 @@ async function run(days){
     for(let i=0;i<C.n;i++){const t=C.T[i]*1000,p=C.L[i]*C.base,q=C.Q[i],b=C.B[i]===1;for(const e of F)e.feed(t,p,q,b);
       if((i&65535)===0){$('bar').firstChild.style.width=((done+i/C.n)/list.length*100)+'%';await yieldNow()}}
     tot+=C.raw;done++;show(F,list,done,tot)}
+  if(BTCFG.c0.bars)await cput('bars|'+TAG,{at:Date.now(),days:list,tf:BTCFG.c0.tf,B:F[0].E.all||[]});
   await cput('res|'+TAG,{at:Date.now(),days:list,cfg:CFG,T:names.map((n,i)=>exportT(F[i].J))});
   status(`Terminé : ${list.length-miss.length}/${list.length} jours, ${tot.toLocaleString('fr-FR')} trades Binance rejoués.`+(miss.length?' Manquants : '+miss.join(', '):''));$('bar').firstChild.style.width='100%';$('go').disabled=false}
 function show(F,list,done,tot){const R={};let h='<table><tr><th>Réglage</th><th>Trades</th><th>Réussite</th><th>Net 0,01 BTC</th><th>Retest</th><th>Cassure</th><th>Absorption</th><th>Divergence</th><th>Sens CVD / contre</th></tr>';

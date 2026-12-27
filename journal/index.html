@@ -266,6 +266,8 @@ function absorbAt(b,side,z){if(!b||!b.lv||!z)return false;const ag=agg(b.lv),st=
 function closeBar(b){setTimeout(saveState,0);
   if(!b.lv.size)return;
   E.n++;const st=step(),F=feats(b),d=b.buy-b.sell;
+  // backtest : chaque bougie close avec ses mesures d'order flow (déséquilibres empilés acheteurs/vendeurs, absorptions, position du POC)
+  if(BT&&S.bars){const r3=v=>Math.round(v*1000)/1000;(E.all=E.all||[]).push([b.t,b.o,b.h,b.l,b.c,r3(b.buy),r3(b.sell),F.zs.filter(z=>z.side===1).length,F.zs.filter(z=>z.side===0).length,F.ab.some(a=>a.side===1)?1:0,F.ab.some(a=>a.side===0)?1:0,F.poc===null||b.h===b.l?0.5:Math.round((F.poc*st-b.l)/(b.h-b.l)*100)/100])}
   // suivi de chaque trade pendant TRK bougies : plus haut, plus bas, clôture par rapport à l'entrée
   if(E.trk.length){const r=v=>+v.toFixed(2);E.trk=E.trk.filter(I=>{I.path.push([r(b.h-I.entry),r(b.l-I.entry),r(b.c-I.entry)]);return I.path.length<(BT&&S.trk||TRK)});if(J.some(i=>i.path))store('ofj-log',J)}
   const avg=E.dAbs.length?E.dAbs.reduce((a,c)=>a+c,0)/E.dAbs.length:Infinity;
