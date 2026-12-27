@@ -165,7 +165,7 @@ const EX={
   binancef:{rest:'https://fapi.binance.com/fapi/v1/aggTrades',ws:s=>`wss://fstream.binance.com/market/ws/${s.toLowerCase()}@aggTrade`},
   binance:{rest:'https://api.binance.com/api/v3/aggTrades',ws:s=>`wss://stream.binance.com:9443/ws/${s.toLowerCase()}@aggTrade`}
 };
-const SC={S1:'Rebond sur absorption',S2:'Retest de zone',S3:'Cassure',S4:'Divergence CVD'};
+const SC={S1:'Rebond sur absorption',S2:'Retest de zone',S3:'Cassure',S4:'Divergence CVD',S5:'Cassure 24 h + CVD'};
 const ZN={si:'Déséquilibres',np:'POC nu',hvn:'HVN'};
 const MULTS=[1,2,5,10,20,50,100];
 
@@ -231,7 +231,7 @@ function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():ent
   return{stop,tgt:best}}
 function idea(sc,z,side,entry,stop,t,cx,tgt){
   if(S.off&&S.off.includes(sc))return;
-  if(S.cvd==='contre'&&cx&&cx.al&&sc!=='S4')return;
+  if(S.cvd==='contre'&&cx&&cx.al&&sc!=='S4'&&sc!=='S5')return;
   if(BT&&S.cvd==='avec'&&cx&&!cx.al)return;
   // options testées en backtest : tendance de fond (S.htf bougies) et marché en range
   if(S.htf){const bs=E.bars,k=Math.min(S.htf,bs.length-1);if(k>2){const up=bs[bs.length-1].c>bs[bs.length-1-k].c;if(S.htfMode==='avec'&&up!==!!side)return;if(S.htfMode==='contre'&&up===!!side)return}}
@@ -298,12 +298,19 @@ function closeBar(b){setTimeout(saveState,0);
     for(const side of [0,1]){if(!dv[side])continue;const a=F.ab.find(x=>x.side===side);if(S.s4ab!==false&&!a)continue;
       const p=side?b.l:b.h,z=E.zones.find(z=>!z.dead&&z.t<b.t&&p>=z.lo-2*st&&p<=z.hi+2*st);if(!z&&S.s4z!==false)continue;
       const zz={kind:'div',lo:z?z.lo:b.l,hi:z?z.hi:b.h,t:b.t},pl=plan(side,b.c,zz,b);if(pl)idea('S4',zz,side,b.c,pl.stop,b.t,{...ctxOf(side,[]),ab:!!a},pl.tgt)}}}
+  // Scénario 5 (option S.s5) : cassure du plus haut (plus bas) des s5N dernières bougies, confirmée par un CVD lui aussi à son plus haut (plus bas) sur la même période.
+  // Stop à s5sl bougies moyennes, cible à s5tp, sortie au marché après s5exp bougies.
+  if(S.s5){const N=S.s5N||96,bs=E.bars,L=bs.length,cv=E.cvd,cN=cv.length-1;if(L>N+1&&cN>N){
+    let hh=-Infinity,ll=Infinity,ch=-Infinity,cl=Infinity;for(let k=1;k<=N;k++){const x=bs[L-1-k];hh=Math.max(hh,x.h);ll=Math.min(ll,x.l);ch=Math.max(ch,cv[cN-k]);cl=Math.min(cl,cv[cN-k])}
+    const side=b.h>hh&&cv[cN]>ch?1:b.l<ll&&cv[cN]<cl?0:-1;
+    if(side>=0){const rb=bs.slice(-14),atr=rb.reduce((x,y)=>x+y.h-y.l,0)/rb.length,sl=(S.s5sl||3)*atr,zz={kind:'brk',lo:side?hh:b.l,hi:side?b.h:ll,t:b.t};
+      idea('S5',zz,side,b.c,side?b.c-sl:b.c+sl,b.t,{...ctxOf(side,[]),ab:false},(S.s5tp||6)*atr)}}}
   // nouvelles zones
   F.zs.forEach(z=>addZone({kind:'si',side:z.side,lo:(z.lo-.5)*st,hi:(z.hi+.5)*st,t:b.t}));
   if(F.poc!==null)addZone({kind:'np',lo:F.poc*st-st/2,hi:F.poc*st+st/2,t:b.t});
   hvnRefresh(b.t);
   E.dAbs.push(Math.abs(d));if(E.dAbs.length>20)E.dAbs.shift();E.prev=b;
-  for(const I of [...E.pend])if(E.n-I.n>(BT&&S.exp||EXPIRE))resolve(I,'ex',b.t+TF[S.tf]);
+  for(const I of [...E.pend])if(E.n-I.n>(I.sc==='S5'?(S.s5exp||96):BT&&S.exp||EXPIRE))resolve(I,'ex',b.t+TF[S.tf]);
   if(E.snapQ.length){let ch=false;E.snapQ=E.snapQ.filter(I=>{if(E.n<I.snapAt)return true;I.snap=snap(I.t);delete I.snapAt;ch=true;return false});if(ch){store('ofj-log',J);dirty=true}}
 }
 function onPrice(t,p){
