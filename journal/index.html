@@ -232,6 +232,7 @@ function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():ent
 function idea(sc,z,side,entry,stop,t,cx,tgt){
   if(S.off&&S.off.includes(sc))return;
   if(S.cvd==='contre'&&cx&&cx.al&&sc!=='S4')return;
+  if(BT&&S.cvd==='avec'&&cx&&!cx.al)return;
   // options testées en backtest : tendance de fond (S.htf bougies) et marché en range
   if(S.htf){const bs=E.bars,k=Math.min(S.htf,bs.length-1);if(k>2){const up=bs[bs.length-1].c>bs[bs.length-1-k].c;if(S.htfMode==='avec'&&up!==!!side)return;if(S.htfMode==='contre'&&up===!!side)return}}
   if(S.minRange){const bs=E.bars.slice(-16);if(bs.length>=8){const hi=Math.max(...bs.map(x=>x.h)),lo=Math.min(...bs.map(x=>x.l)),atr=bs.reduce((x,y)=>x+y.h-y.l,0)/bs.length;if(hi-lo<S.minRange*atr)return}}
