@@ -29,4 +29,5 @@ Chaque changement de règle remet les statistiques à zéro (l'ancien journal es
 - **Nouveaux filtres ajoutés au moteur, pas encore testés** :
   - `htf` (nombre de bougies, par ex. 16 = 4 h) + `htfMode` 'avec' | 'contre' : tendance de fond ;
   - `minRange` (par ex. 3) : pas de trade si l'amplitude des 16 dernières bougies est inférieure à minRange × bougie moyenne (marché en range).
+- **Idée vue dans une vidéo (26/12)** : divergence prix / CVD (le prix fait un plus haut, le CVD baisse) + grosse absorption sur une zone d'offre ou de demande → entrée contre le mouvement, stop au-delà de l'absorption, cible sur la zone opposée. À coder comme nouveau scénario (S4) en mode backtest et à tester sur plusieurs semaines.
 - **Idées suivantes** : sorties partielles ou stop remonté au point d'entrée ; filtre de séance ; tester d'autres paires (ETHUSDT) ; plus d'historique (plusieurs mois) pour confirmer l'avantage du retest contre le CVD.
