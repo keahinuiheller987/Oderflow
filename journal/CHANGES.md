@@ -44,19 +44,40 @@ Chaque changement de règle remet les statistiques à zéro (l'ancien journal es
   Avec le vrai moteur (tick par tick, bougie moyenne sur 14 bougies) sur la même période : 24 h 3/6 +35 $ (201 trades, 38 %) · 24 h 3/7 +144 $ (190) · 12 h 3/6 +92 $ (299) · 16 h 3/6 +97 $ (262) · 24 h 3,5/6 +66 $ · 24 h 2,5/6 −87 $. Octobre perd dans toutes les variantes.
   **Vérification sur 2026 jamais vu (rejeu sur bougies, règle figée 24 h, 3/6, sortie à 24 h)** : 15/02–31/03 **−58 $** (42 trades, 38 %) ; 01/04–26/06 **−75 $** (79 trades, 35 %, avril et mai négatifs). Voisins 12–16 h : de −75 $ à +27 $. La cassure sans CVD fait +26 $ et +33 $ sur ces périodes : la confirmation CVD n'apporte plus rien. Filtre de volatilité (bougie moyenne ≥ 1,5 × sa moyenne sur 30 jours) : +209 $ sur juillet–décembre mais −1 $ sur mai–juin. **S5 est rejeté** ; le code reste dans le moteur, inactif (`s5`), pour de futurs tests.
 
-## Pistes en cours (mis à jour le 27/12, 12h20 heure de Tahiti)
+- **j19 (28/12)** — **Nouveau scénario 6 « flux acheteur 24 h », seul actif** (retest, absorption et cassure coupés ; l'ancien journal j18 est sauvegardé dans `ofj-log-old3`, statistiques remises à zéro).
 
-- **Bilan du 27/12** : aucune stratégie testée n'est gagnante sur la plupart des périodes. j18 perd sur 26 semaines (−655 $ pour 0,01 BTC). S5 (cassure 24 h + CVD), la seule piste positive les 6 mois de juillet à décembre, perd sur février–juin 2026. Le journal en direct reste en j18 (8 trades le 27/12, 2 gagnants, −11,5 $), comme mesure.
-- **Données en cache** (IndexedDB `ofj-btc`, rejeu très rapide) : BTCUSDT jour par jour de mi-février au 25/12/2026 ; bougies 15 min avec order flow : `bars|BAR` (27/06–25/12), `bars|BAR2` (15/02–31/03), `bars|BAR3` (01/04–15/05), `bars|BAR4` (16/05–26/06), et `bars|BAR1` (01/01–14/02) si son téléchargement s'est terminé. Méthode efficace : tester d'abord sur ces bougies (quelques secondes), puis seulement avec le vrai moteur.
-- **Familles déjà écartées** (pas de dérive au-delà des frais) : retest de zone (avec ou contre CVD), cassure de zone, absorption, divergence CVD, déséquilibres empilés, POC, tendance du CVD sur 24 h ; 30 min et 1 h ; filtres séance, tendance 4 h/16 h, range, volatilité.
-- **Testé aussi le 27/12, rejeté** :
-  - impulsion de delta > 3 × la moyenne, bougie dans le même sens, tenue 24 h : +218 $ sur juillet–décembre, mais +5 $ sur 15/02–31/03 et −98 $ sur avril–juin ; très sensible à la durée (12 h : −520 $) ;
-  - cassures de 2, 3 et 5 jours, avec ou sans CVD, sorties 4/8, 6/12 ou au temps (3 jours) : aucune variante positive sur les trois périodes (souvent moins de 30 trades par période).
+  Règle : à chaque clôture 15 min, on calcule le delta des 96 dernières bougies (achats agressifs − ventes agressives) divisé par leur volume. Si ce rapport est **au moins 2 écarts-types au-dessus de sa moyenne des 30 derniers jours** et que le prix est **au-dessus de sa moyenne des 50 derniers jours** (4 800 bougies), achat. Stop 10 bougies moyennes, cible 15, sinon sortie au marché au bout de 24 h. Achat seulement. En direct, le journal relit à chaque clôture les 6 000 dernières bougies Binance Futures (`/fapi/v1/klines`, champ volume acheteur) ; le résultat net compte les frais (0,06 %/côté) **et le financement de nuit Capital.com** (≈ 0,06 % par jour sur un achat de BTC, au prorata).
+
+  Comment il a été trouvé : nouvel historique **klines 15 min Binance Futures depuis le 01/01/2020** (245 000 bougies BTC, avec volume acheteur = delta exact, en cache IndexedDB `ofj-btc` sous `kl|BTCUSDT|15m`, idem ETH, SOL, BNB, XRP) et **métriques 5 min 2022–2026** (open interest, ratios long/short, ratio taker ; `mt|BTCUSDT`). Balayage de 14 mesures (rendements, delta 1 h/4 h/24 h, OI, ratios, volume) × 3 horizons : **une seule mesure a un effet du même signe toutes les années, le delta 24 h fort** (décile haut). Le reste, dont tout ce qui touche à l'open interest (purges de liquidations, OI + prix) et aux ratios long/short, n'a aucun effet stable.
+
+  Résultats BTCUSDT, net de frais et d'une nuit de financement, pour 0,01 BTC (rejeu sur klines, entrée à l'ouverture suivante, stop compté en premier si stop et cible dans la même bougie) :
+
+  | Année | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
+  |---|---|---|---|---|---|---|---|
+  | Trades | 18 | 16 | 9 | 30 | 30 | 25 | 26 |
+  | Réussite | 44 % | 63 % | 56 % | 57 % | 47 % | 72 % | 50 % |
+  | Net | +25 $ | +76 $ | +11 $ | +62 $ | +66 $ | +92 $ | +92 $ |
+
+  Total **154 trades, 55 % de réussite, +423 $** (≈ +0,7 % par trade en moyenne, t ≈ 3). 12 semestres positifs sur 14.
+  - Réglé sur 2020–2023, vérifié sur 2024–2026 jamais vus : tous les voisins (seuil 1,5/2/2,5, moyenne 30/50/75 jours, durée 12/24/48 h) sont positifs sur 2024, 2025 et 2026 dès le seuil 2.
+  - Fenêtre du z-score 15/30/60 jours : positif 7 années sur 7 pour le delta 24 h (12 h et 48 h moins stables). Stops 4/6/10 bougies, cibles 8/15/sans : tous positifs chaque année. Frais doublés, entrée retardée d'1 ou 4 bougies : encore positifs chaque année.
+  - Sans le filtre de moyenne 50 jours : 2026 −12 points de base par trade. Achat au hasard au-dessus de la moyenne 50 jours (même durée) : ≈ 0, donc l'avantage vient bien du flux.
+  - Le miroir à la vente (delta très vendeur sous la moyenne) est faible et irrégulier : non retenu.
+  - **ETHUSDT avec la même règle, sans réglage** : positif 7 années sur 7 (+97 points de base par trade). Mais les signaux ETH qui ne coïncident pas avec un signal BTC ne gagnent rien : c'est le même phénomène, pas une deuxième preuve indépendante. **SOL, BNB et XRP : mitigé ou perdant.** La règle ne vaut que pour BTC (et ETH quand BTC signale).
+  - Moteur tick par tick (backtest.html, option `s6`, amorce 50 jours tirée des klines en cache) sur 15/09–25/10/2026 : mêmes 8 trades que le rejeu sur klines, −19 $ contre −25 $ (période perdante des deux côtés, attendue : 2 semestres sur 14 le sont).
+
+  Limites : signal rare (≈ 2 par mois en moyenne, **aucun tant que le prix est sous sa moyenne 50 jours**, ce qui est le cas le 28/12 : BTC ≈ 48 600, moyenne ≈ 55 450, écart du flux 0,85) ; réussite proche de 55 %, pas plus ; l'avantage moyen a baissé depuis 2023 en points de base mais reste positif.
+
+## Pistes en cours (mis à jour le 28/12, 8h30 heure de Tahiti)
+
+- **En direct : j19 = scénario 6 seul.** Le journal ne prendra rien tant que BTC reste sous sa moyenne 50 jours : c'est normal, pas une panne (la ligne au-dessus des cartes affiche l'écart du flux et la position du prix par rapport à la moyenne). Le suivi doit compter les sorties à 24 h (« expiré » pour S6) comme gagnantes ou perdantes selon le net.
+- **Données en cache** (IndexedDB `ofj-btc` du navigateur de l'ordi) : `kl|BTCUSDT|15m`, `kl|ETHUSDT|15m`, `kl|SOLUSDT|15m`, `kl|BNBUSDT|15m`, `kl|XRPUSDT|15m` (2020 → 27/12/2026, lignes [début, o, h, l, c, volume, volume acheteur, nb trades]) ; `mt|BTCUSDT` (métriques 5 min 2022–2026) ; aggTrades BTC mi-février → 25/12/2026. Les klines suffisent pour tout signal basé sur le delta par bougie : tester d'abord là (quelques secondes sur 7 ans), le moteur seulement ensuite.
+- **Testé le 28/12, rejeté** : S5 sur 7 ans (perd 6 années sur 7) ; purge de liquidations (OI −1 à −4 % en 1 h–4 h avec forte baisse → achat, ou forte hausse → vente) ; z-scores des ratios long/short (comptes, positions, global) et du ratio taker ; variation d'OI ; delta 1 h et 4 h ; vente sur flux vendeur 24 h.
 - **À tester ensuite** :
-  1. un autre marché (ETHUSDT, SOLUSDT) avec les mêmes bougies d'order flow, pour voir si une famille marche ailleurs ;
-  2. des signaux qui ne viennent pas seulement des bougies : déséquilibre du carnet ou liquidations (non disponibles dans data.binance.vision aggTrades ; à chercher : bookTicker, metrics/openInterest dans data.binance.vision) ;
-  3. réduire le coût : les frais de 0,12 % aller-retour mangent tout avantage de moins de ~65 $ par BTC ; vérifier le vrai coût sur Capital.com (spread selon l'heure) ;
-  4. le journal en direct reste en j18 tant qu'aucune règle ne gagne sur la plupart des périodes.
+  1. compléter S6 : sortie quand le flux retombe (au lieu de 24 h fixes), sortie à 48 h (meilleure en moyenne mais plus de financement), taille de position selon la force du z-score ;
+  2. un deuxième signal pour les marchés sous leur moyenne 50 jours (le journal est à l'arrêt en tendance baissière) : par exemple flux vendeur 24 h + prix sous la moyenne en vente, déjà faible ; chercher autre chose (financement Binance extrême, `fundingRate` mensuel dans data.binance.vision) ;
+  3. vérifier le spread réel de Capital.com sur BTC/USD aux heures des signaux ;
+  4. confirmer en direct : il faudra des mois pour avoir 30 trades S6 ; juger sur le backtest d'abord, le direct ensuite.
 
 ## Suivi quotidien
 

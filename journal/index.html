@@ -159,7 +159,7 @@ const save=()=>store('ofj-set',S);
 let J=load('ofj-log',[]).filter(i=>i.v===3);
 // remise à zéro demandée le 25/12 : on ne garde que les tests faits avec le stop à marge (mis en ligne le 24/12 à 19h58, heure de Tahiti)
 // 28/12 (j19) : le retest (j18) perd sur 26 semaines ; seul le scénario 6 « flux acheteur 24 h » est pris (gagnant 7 années sur 7 de 2020 à 2026 en backtest)
-if(false&&!S.v6&&!BT){S.v6=true;S.s6=true;S.off=['S1','S2','S3'];store('ofj-log-old3',J);J=[];store('ofj-log',J);store('ofj-set',S)}
+if(!S.v6&&!BT){S.v6=true;S.s6=true;S.off=['S1','S2','S3'];store('ofj-log-old3',J);J=[];store('ofj-log',J);store('ofj-set',S)}
 if(!S.cut3&&!BT){S.cut3=true;store('ofj-log-old2',J);J=J.filter(i=>i.t>=Date.parse('2026-12-27T01:30:00Z'));store('ofj-log',J);store('ofj-set',S)}
 if(!S.cut2){S.cut2=true;store('ofj-log-old',J);J=J.filter(i=>i.t>=Date.parse('2026-12-26T07:30:00Z'));store('ofj-log',J);store('ofj-set',S)}
 if(!S.cut1){S.cut1=true;J=J.filter(i=>i.t>=Date.parse('2026-12-25T05:58:00Z'));store('ofj-log',J);store('ofj-set',S)}
@@ -377,7 +377,7 @@ async function loadState(){const db=await DBX;if(!db)return null;
   const o=await new Promise(r=>{try{const q=db.transaction('st').objectStore('st').get('cur');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
   if(!o||o.k!==key()||Date.now()-o.at>12*3600e3||!o.E||!o.E.lastId)return null;
   const e=o.E,find=id=>e.pend.find(i=>i.id===id)||J.find(i=>i.id===id);
-  e.trk=e.trk.map(find).filter(Boolean);e.snapQ=e.snapQ.map(find).filter(Boolean);e.cu=false;return e}
+  e.pend=e.pend.filter(i=>!(S.off||[]).includes(i.sc));e.trk=e.trk.map(find).filter(Boolean);e.snapQ=e.snapQ.map(find).filter(Boolean);e.cu=false;return e}
 if(!BT){setInterval(saveState,60e3);addEventListener('pagehide',saveState)}
 async function start(){
   const my=++gen;try{ws&&ws.close()}catch(e){}clearTimeout(pollT);clearTimeout(watchT);reset();
@@ -553,7 +553,7 @@ $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store
 // surveillance même quand la fenêtre n'est pas au premier plan : 45 s sans trade, ou une bougie en retard, et on rattrape
 if(!BT)setInterval(()=>{const lb=E&&E.bars[E.bars.length-1],late=lb&&Date.now()-lb.t>2*TF[S.tf]+60e3;if(!E.cu&&(Date.now()-lastMsg>45000||late)||E.cu&&Date.now()-lastMsg>45000){lastMsg=Date.now();resume()}},5000);
 if(!BT)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();resume()}});
-const VER='j18';
+const VER='j19';
 if(!BT)setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 if(BT){reset();window.__bt={feed,get E(){return E},get J(){return J}}}else{reset();syncUI();start();loop()}
 }
