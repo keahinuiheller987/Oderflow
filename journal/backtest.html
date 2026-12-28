@@ -69,7 +69,10 @@ function grid(J){ // rejoue cible/stop fixes sur les trades suivis
   for(const tp of [100,150,200,250,300,400,500])for(const sl of [75,100,150,200,300]){let n=0,w=0,net=0;for(const I of A){const g=sim(I,tp,sl);if(g===null)continue;n++;if(g>0)w++;net+=g-I.entry*0.0012}r.push({tp,sl,n,w,net:Math.round(net)})}
   return r}
 async function run(days){
-  $('go').disabled=true;const F=await frames();const {unzipSync}=await import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js');
+  $('go').disabled=true;
+  // scénario 6 : l'historique de bougies 15 min (klines Binance avec volume acheteur, gardé dans le cache sous kl|SYM|15m) sert d'amorce sur 50 jours
+  if(names.some((n,i)=>BTCFG['c'+i].s6)){const k=await cget('kl|'+SYM+'|15m');window.S6SEED=k?k.K.map(r=>[r[0],r[4],r[6],r[5]]):[];if(!k)status('Pas de bougies en cache pour le scénario 6 : amorce de 50 jours nécessaire.')}
+  const F=await frames();const {unzipSync}=await import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js');
   const d0=new Date();d0.setUTCHours(0,0,0,0);const list=[];const off=+(P.get('from')||0);
   if(P.get('start')){const s0=Date.parse(P.get('start')+'T00:00:00Z');for(let k=0;k<days;k++)list.push(new Date(s0+k*864e5).toISOString().slice(0,10))}
   else for(let k=days+1+off;k>=2+off;k--){const d=new Date(d0-k*864e5);list.push(d.toISOString().slice(0,10))}

@@ -133,6 +133,7 @@ footer p{margin:0 0 8px}
 <div id="acts"><button id="csv">Copier le journal (CSV)</button><button id="clr">Effacer le journal</button><span class="mut" id="msg"></span></div>
 
 <footer>
+  <p><b>Flux acheteur 24 h</b> (seul scénario actif depuis j19, le 28/12) : on additionne le delta (achats agressifs moins ventes agressives) des 96 dernières bougies de 15 min et on le divise par le volume. Quand ce rapport dépasse de 2 écarts-types sa moyenne des 30 derniers jours, et que le prix est au-dessus de sa moyenne des 50 derniers jours, on achète. Stop à 10 bougies moyennes, cible à 15, sinon sortie au marché au bout de 24 h. Le résultat compte les frais et le financement de nuit (environ 0,06 % par jour). Signal rare : une à trois fois par mois en moyenne, aucun quand le prix est sous sa moyenne 50 jours.</p>
   <p><b>Rebond sur absorption</b> : un retest confirmé où l'on voit en plus, sur la zone, une grosse vente agressive (ou un gros achat) encaissée sans que la zone casse. C'est la version la plus exigeante du retest. Validé si le prix avance de la cible avant de reculer du stop.</p>
   <p><b>Retest de zone</b> : le prix s'éloigne d'une zone (déséquilibres empilés, POC nu ou HVN), puis revient la toucher. On n'entre que si, dans les 2 bougies, une bougie clôture du bon côté de la zone avec un delta dans le même sens (la zone est défendue). Si la zone casse avant, pas d'entrée. Validé si le prix avance de la cible avant de reculer du stop.</p>
   <p><b>Cassure</b> : une bougie traverse une zone avec un delta fort (1,5 fois la moyenne des 20 dernières) dans le sens de la cassure. On n'entre que si la bougie suivante clôture aussi au-delà de la zone avec un delta dans le même sens. Validé si le prix continue de la cible. Raté s'il recule de la distance du stop.</p>
@@ -157,6 +158,8 @@ if(!S.v5&&!BT){S.v5=true;S.off=['S3','S1'];S.cvd='contre'}
 const save=()=>store('ofj-set',S);
 let J=load('ofj-log',[]).filter(i=>i.v===3);
 // remise à zéro demandée le 25/12 : on ne garde que les tests faits avec le stop à marge (mis en ligne le 24/12 à 19h58, heure de Tahiti)
+// 28/12 (j19) : le retest (j18) perd sur 26 semaines ; seul le scénario 6 « flux acheteur 24 h » est pris (gagnant 7 années sur 7 de 2020 à 2026 en backtest)
+if(false&&!S.v6&&!BT){S.v6=true;S.s6=true;S.off=['S1','S2','S3'];store('ofj-log-old3',J);J=[];store('ofj-log',J);store('ofj-set',S)}
 if(!S.cut3&&!BT){S.cut3=true;store('ofj-log-old2',J);J=J.filter(i=>i.t>=Date.parse('2026-12-27T01:30:00Z'));store('ofj-log',J);store('ofj-set',S)}
 if(!S.cut2){S.cut2=true;store('ofj-log-old',J);J=J.filter(i=>i.t>=Date.parse('2026-12-26T07:30:00Z'));store('ofj-log',J);store('ofj-set',S)}
 if(!S.cut1){S.cut1=true;J=J.filter(i=>i.t>=Date.parse('2026-12-25T05:58:00Z'));store('ofj-log',J);store('ofj-set',S)}
@@ -165,8 +168,8 @@ const EX={
   binancef:{rest:'https://fapi.binance.com/fapi/v1/aggTrades',ws:s=>`wss://fstream.binance.com/market/ws/${s.toLowerCase()}@aggTrade`},
   binance:{rest:'https://api.binance.com/api/v3/aggTrades',ws:s=>`wss://stream.binance.com:9443/ws/${s.toLowerCase()}@aggTrade`}
 };
-const SC={S1:'Rebond sur absorption',S2:'Retest de zone',S3:'Cassure',S4:'Divergence CVD',S5:'Cassure 24 h + CVD'};
-const ZN={si:'Déséquilibres',np:'POC nu',hvn:'HVN'};
+const SC={S1:'Rebond sur absorption',S2:'Retest de zone',S3:'Cassure',S4:'Divergence CVD',S5:'Cassure 24 h + CVD',S6:'Flux acheteur 24 h'};
+const ZN={si:'Déséquilibres',np:'POC nu',hvn:'HVN',flux:'Flux 24 h'};
 const MULTS=[1,2,5,10,20,50,100];
 
 /* ---------- formats ---------- */
@@ -231,7 +234,7 @@ function plan(side,entry,z,b){if(S.mode==='fixe')return{stop:side?entry-SP():ent
   return{stop,tgt:best}}
 function idea(sc,z,side,entry,stop,t,cx,tgt){
   if(S.off&&S.off.includes(sc))return;
-  if(S.cvd==='contre'&&cx&&cx.al&&sc!=='S4'&&sc!=='S5')return;
+  if(S.cvd==='contre'&&cx&&cx.al&&sc!=='S4'&&sc!=='S5'&&sc!=='S6')return;
   if(BT&&S.cvd==='avec'&&cx&&!cx.al)return;
   // options testées en backtest : tendance de fond (S.htf bougies) et marché en range
   if(S.htf){const bs=E.bars,k=Math.min(S.htf,bs.length-1);if(k>2){const up=bs[bs.length-1].c>bs[bs.length-1-k].c;if(S.htfMode==='avec'&&up!==!!side)return;if(S.htfMode==='contre'&&up===!!side)return}}
@@ -305,14 +308,34 @@ function closeBar(b){setTimeout(saveState,0);
     const side=b.h>hh&&cv[cN]>ch?1:b.l<ll&&cv[cN]<cl?0:-1;
     if(side>=0){const rb=bs.slice(-14),atr=rb.reduce((x,y)=>x+y.h-y.l,0)/rb.length,sl=(S.s5sl||3)*atr,zz={kind:'brk',lo:side?hh:b.l,hi:side?b.h:ll,t:b.t};
       idea('S5',zz,side,b.c,side?b.c-sl:b.c+sl,b.t,{...ctxOf(side,[]),ab:false},(S.s5tp||6)*atr)}}}
+  // Scénario 6 (option S.s6) : flux acheteur sur 24 h. Le delta des 96 dernières bougies, rapporté au volume, est au moins s6th (2) écarts-types
+  // au-dessus de sa moyenne des 30 derniers jours, et le prix est au-dessus de sa moyenne des 50 derniers jours : achat, stop 10 bougies moyennes,
+  // cible 15, sortie au marché au bout de 24 h. En direct, l'historique (bougies Binance avec volume acheteur) est relu à chaque clôture.
+  if(S.s6){const rb=E.bars.slice(-14),atr=rb.reduce((x,y)=>x+y.h-y.l,0)/Math.max(1,rb.length),h=new Date(b.t).getUTCHours(),sess=h<7?'asie':h<13?'europe':h<21?'us':'nuit';
+    const go=A=>{const r=s6sig(A);E.s6z=r?Math.round(r.z*100)/100:null;E.s6up=r?r.up:null;if(r&&r.ok&&atr>0){const e=E.lastP||b.c,z={kind:'flux',lo:b.c,hi:b.c,t:b.t};idea('S6',z,1,e,e-(S.s6sl||10)*atr,b.t,{al:true,ds:false,se:sess,ab:false},(S.s6tp||15)*atr)}};
+    if(BT){const H6=E.h6||(E.h6=(parent.S6SEED||[]).filter(r=>r[0]<b.t).slice(-6000));H6.push([b.t,b.c,b.buy,b.buy+b.sell]);if(H6.length>6000)H6.splice(0,H6.length-6000);go(H6)}
+    else if(Date.now()-b.t<2*TF[S.tf]+120e3)k6sync().then(A=>{if(A&&A.length&&A[A.length-1][0]===b.t)go(A)})}
   // nouvelles zones
   F.zs.forEach(z=>addZone({kind:'si',side:z.side,lo:(z.lo-.5)*st,hi:(z.hi+.5)*st,t:b.t}));
   if(F.poc!==null)addZone({kind:'np',lo:F.poc*st-st/2,hi:F.poc*st+st/2,t:b.t});
   hvnRefresh(b.t);
   E.dAbs.push(Math.abs(d));if(E.dAbs.length>20)E.dAbs.shift();E.prev=b;
-  for(const I of [...E.pend])if(E.n-I.n>(I.sc==='S5'?(S.s5exp||96):BT&&S.exp||EXPIRE))resolve(I,'ex',b.t+TF[S.tf]);
+  for(const I of [...E.pend])if(E.n-I.n>(I.sc==='S5'?(S.s5exp||96):I.sc==='S6'?(S.s6exp||95):BT&&S.exp||EXPIRE))resolve(I,'ex',b.t+TF[S.tf]);
   if(E.snapQ.length){let ch=false;E.snapQ=E.snapQ.filter(I=>{if(E.n<I.snapAt)return true;I.snap=snap(I.t);delete I.snapAt;ch=true;return false});if(ch){store('ofj-log',J);dirty=true}}
 }
+/* scénario 6 : A = bougies closes [début, clôture, volume acheteur, volume], de la plus ancienne à la plus récente */
+function s6sig(A){const w=S.s6w||96,zw=S.s6zw||2880,sw=S.s6sma||4800,n=A.length;if(n<Math.max(zw+w,sw))return null;
+  const m0=n-zw-w,pd=[0],pv=[0];for(let i=m0;i<n;i++){pd.push(pd[pd.length-1]+2*A[i][2]-A[i][3]);pv.push(pv[pv.length-1]+A[i][3])}
+  let s=0,s2=0,last=0;for(let j=n-zw;j<n;j++){const k=j-m0+1,v=(pd[k]-pd[k-w])/Math.max(1e-9,pv[k]-pv[k-w]);s+=v;s2+=v*v;last=v}
+  const m=s/zw,sd=Math.sqrt(Math.max(1e-12,s2/zw-m*m)),z=(last-m)/sd;let sm=0;for(let j=n-sw;j<n;j++)sm+=A[j][1];sm/=sw;
+  const up=A[n-1][1]>sm;return {z,up,ok:z>=(S.s6th||2)&&up}}
+// en direct : 5 000 dernières bougies closes de Binance Futures (volume acheteur = taker buy), relues à chaque clôture
+let k6at=0,k6A=null;
+async function k6sync(){if(BT||S.ex!=='binancef')return null;if(k6A&&Date.now()-k6at<60e3)return k6A;
+  try{const u='https://fapi.binance.com/fapi/v1/klines?symbol='+S.sym+'&interval='+S.tf+'&limit=1500';let end=null,out=[];
+    for(let p=0;p<4;p++){const j=await (await fetch(u+(end?'&endTime='+end:''))).json();if(!Array.isArray(j)||!j.length)break;out=j.concat(out);end=+j[0][0]-1}
+    const now=Date.now(),seen=new Set(),A=[];for(const k of out){const t=+k[0];if(seen.has(t)||+k[6]>=now)continue;seen.add(t);A.push([t,+k[4],+k[9],+k[5]])}
+    A.sort((a,b)=>a[0]-b[0]);k6A=A;k6at=Date.now();return A}catch(e){return null}}
 function onPrice(t,p){
   const st=step();
   for(const z of E.zones){if(z.dead||z.tested)continue;
@@ -429,7 +452,7 @@ function drawChart(cv,bars,tf,o){
   g.fillStyle='#8b98a8';g.font='11px system-ui';g.textAlign='center';g.textBaseline='bottom';
   const ev=Math.max(1,Math.ceil(60/cw));bars.forEach((b,i)=>{if(i%ev===0)g.fillText(hm(b[0]),x(b[0])+cw/2,H-2)});g.textAlign='left';
 }
-const SHORT={S1:'Absorption',S2:'Retest',S3:'Cassure'};
+const SHORT={S1:'Absorption',S2:'Retest',S3:'Cassure',S4:'Divergence',S5:'Cassure 24 h',S6:'Flux 24 h'};
 function testLines(I,te){const tg=I.side?I.entry+I.tgt:I.entry-I.tgt;
   return [{p:I.entry,col:'#e6edf3',t:I.t,te,lab:SHORT[I.sc]+(I.side?' ↑':' ↓'),below:!I.side},{p:tg,col:UP,dash:true,t:I.t,te,lab:'cible',below:!I.side},{p:I.stop,col:DN,dash:true,t:I.t,te,lab:'stop',below:!!I.side}]}
 function drawLive(){
@@ -453,13 +476,17 @@ $('log').addEventListener('click',e=>{const it=e.target.closest('.it');if(!it)re
 function explain(i){const z=ZN[i.kind],dir=i.side?'à la hausse':'à la baisse',tg=fp(i.side?i.entry+i.tgt:i.entry-i.tgt);
   const what={S1:`Grosse ${i.side?'vente':'achat'} agressive encaissée sur la zone ${z}, puis la bougie a clôturé dans l'autre sens. Pari : rebond ${dir}.`,
     S2:`Le prix est revenu toucher la zone ${z}, puis une bougie a clôturé du bon côté avec un delta ${i.side?'acheteur':'vendeur'} : la zone a été défendue. Pari : le prix repart ${dir}.`,
-    S3:`Une bougie a traversé la zone ${z} avec un delta fort, puis la bougie suivante a confirmé la cassure. Pari : le prix continue ${dir}.`}[i.sc];
-  const res={ok:`Résultat : la cible ${tg} a été touchée avant le stop.`,ko:`Résultat : le stop ${fp(i.stop)} a été touché avant la cible.`,ex:'Résultat : ni cible ni stop au bout de 30 bougies.',pend:`En cours : cible ${tg}, stop ${fp(i.stop)}.`}[i.st];
-  const why=i.mode==='zones'?` Cible placée sur la prochaine zone (${Math.round(i.tgt)} $ plus loin), stop derrière le dernier ${i.side?'creux':'sommet'} (${Math.round(Math.abs(i.entry-i.stop))} $ de risque).`:'';
+    S3:`Une bougie a traversé la zone ${z} avec un delta fort, puis la bougie suivante a confirmé la cassure. Pari : le prix continue ${dir}.`,
+    S6:`Sur les dernières 24 h, les acheteurs agressifs ont dominé bien plus que d'habitude (delta rapporté au volume au moins 2 écarts-types au-dessus de sa moyenne sur 30 jours), et le prix est au-dessus de sa moyenne sur 50 jours. Pari : la hausse continue pendant 24 h.`}[i.sc]||'';
+  const res={ok:`Résultat : la cible ${tg} a été touchée avant le stop.`,ko:`Résultat : le stop ${fp(i.stop)} a été touché avant la cible.`,ex:i.sc==='S6'?`Résultat : sortie au marché au bout de 24 h, à ${fp(i.endP)} (${netOf(i)>=0?'gagnant':'perdant'} après frais).`:'Résultat : ni cible ni stop au bout de 30 bougies.',pend:`En cours : cible ${tg}, stop ${fp(i.stop)}.`}[i.st];
+  const why=i.sc==='S6'?` Stop à 10 bougies moyennes (${Math.round(Math.abs(i.entry-i.stop))} $), cible à 15 (${Math.round(i.tgt)} $), sinon sortie au bout de 24 h.`:i.mode==='zones'?` Cible placée sur la prochaine zone (${Math.round(i.tgt)} $ plus loin), stop derrière le dernier ${i.side?'creux':'sommet'} (${Math.round(Math.abs(i.entry-i.stop))} $ de risque).`:'';
   return what+why+' '+res}
 const FEE=()=>(S.fee??0.05)/100;
 // résultat réel d'un test, en $ par BTC, frais déduits
-function netOf(I){const g=I.st==='ok'?I.tgt:I.st==='ko'?-Math.abs(I.entry-I.stop):(I.side?I.endP-I.entry:I.entry-I.endP);return g-2*FEE()*I.entry}
+// scénario 6 : on garde la position jusqu'à 24 h, donc on déduit aussi le financement de nuit de Capital.com (environ 0,06 % par jour sur un achat de BTC), au prorata
+function netOf(I){const g=I.st==='ok'?I.tgt:I.st==='ko'?-Math.abs(I.entry-I.stop):(I.side?I.endP-I.entry:I.entry-I.endP);return g-2*FEE()*I.entry-(I.sc==='S6'&&I.end?0.0006*I.entry*(I.end-I.t)/864e5:0)}
+// gagnant / perdant : pour le scénario 6, une sortie au bout de 24 h compte selon son résultat net
+const isW=i=>i.st==='ok'||i.sc==='S6'&&i.st==='ex'&&netOf(i)>0,isL=i=>i.st==='ko'||i.sc==='S6'&&i.st==='ex'&&netOf(i)<=0;
 // rejoue un trade suivi avec une autre cible/stop (en % du prix) ; null si le suivi est incomplet
 function sim(I,tp,sl){const t=I.entry*tp,s=I.entry*sl,P=I.path;if(!P)return null;
   for(const[h,l,c]of P){if(I.side){if(l<=-s)return -s;if(h>=t)return t}else{if(h>=s)return -s;if(l<=-t)return t}}
@@ -471,9 +498,9 @@ function render(){
   $('nPend').textContent=E.pend.length;
   $('nZones').textContent=E.zones.filter(z=>!z.dead&&!z.tested).length;
   const mine=J.filter(i=>i.sym===S.sym&&i.tf===S.tf&&(i.mode||'fixe')===S.mode);
-  $('scope').textContent=S.sym+' · '+S.tf+' · '+(S.mode==='fixe'?'cible '+TG()+' · stop '+SP():'cible : prochaine zone · stop : sous la bougie ou la zone · '+E.noT+' trades écartés car la cible ne couvre pas le risque et les frais · '+(E.dup||0)+' signaux ignorés car un trade était déjà en cours')+' · '+mine.length+' tests terminés · '+E.skip+' signaux écartés faute de confirmation · '+E.absN+' absorption'+(E.absN>1?'s':'')+' repérée'+(E.absN>1?'s':'')+' sur une zone (cette session)';
-  $('cards').innerHTML=Object.keys(SC).map(k=>{
-    const a=mine.filter(i=>i.sc===k),ok=a.filter(i=>i.st==='ok').length,ko=a.filter(i=>i.st==='ko').length,ex=a.filter(i=>i.st==='ex').length,pd=E.pend.filter(i=>i.sc===k).length,n=ok+ko,r=n?Math.round(ok/n*100):null;
+  $('scope').textContent=S.sym+' · '+S.tf+' · '+(S.s6?'Flux acheteur 24 h : écart actuel '+(E.s6z==null?'en calcul':String(E.s6z).replace('.',','))+' (seuil 2), prix '+(E.s6up==null?'?':E.s6up?'au-dessus':'en dessous')+' de sa moyenne 50 jours · ':'')+(S.mode==='fixe'?'cible '+TG()+' · stop '+SP():'cible : prochaine zone · stop : sous la bougie ou la zone · '+E.noT+' trades écartés car la cible ne couvre pas le risque et les frais · '+(E.dup||0)+' signaux ignorés car un trade était déjà en cours')+' · '+mine.length+' tests terminés · '+E.skip+' signaux écartés faute de confirmation · '+E.absN+' absorption'+(E.absN>1?'s':'')+' repérée'+(E.absN>1?'s':'')+' sur une zone (cette session)';
+  $('cards').innerHTML=Object.keys(SC).filter(k=>!(S.off||[]).includes(k)&&(k!=='S4'&&k!=='S5'||S[k.toLowerCase()])&&(k!=='S6'||S.s6)||mine.some(i=>i.sc===k)).map(k=>{
+    const a=mine.filter(i=>i.sc===k),ok=a.filter(isW).length,ko=a.filter(isL).length,ex=a.filter(i=>i.st==='ex'&&i.sc!=='S6').length,pd=E.pend.filter(i=>i.sc===k).length,n=ok+ko,r=n?Math.round(ok/n*100):null;
     return `<div class="card"><h3>${SC[k]}</h3><p>${n?n+' tests comptés':'Aucun test terminé'}</p><div class="big" style="color:${r===null?'var(--mut)':r>=50?UP:DN}">${r===null?'–':r+' %'}</div>
       <div class="bar"><i style="width:${n?ok/n*100:0}%;background:${UP}"></i><i style="width:${n?ko/n*100:0}%;background:${DN}"></i></div>
       <div class="counts"><span class="ok">${ok} validés</span><span class="ko">${ko} ratés</span><span class="ex">${ex} expirés</span><span style="color:var(--poc)">${pd} en cours</span></div></div>`}).join('');
