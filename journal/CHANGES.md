@@ -57,3 +57,7 @@ Chaque changement de règle remet les statistiques à zéro (l'ancien journal es
   2. des signaux qui ne viennent pas seulement des bougies : déséquilibre du carnet ou liquidations (non disponibles dans data.binance.vision aggTrades ; à chercher : bookTicker, metrics/openInterest dans data.binance.vision) ;
   3. réduire le coût : les frais de 0,12 % aller-retour mangent tout avantage de moins de ~65 $ par BTC ; vérifier le vrai coût sur Capital.com (spread selon l'heure) ;
   4. le journal en direct reste en j18 tant qu'aucune règle ne gagne sur la plupart des périodes.
+
+## Suivi quotidien
+
+- **28/12 (18h57 heure de Tahiti, 27/12)** — Le journal tourne (état sauvegardé il y a moins d'une minute, prix 48 336). Depuis j18 : **10 trades, tous en retest, 2 gagnants (20 %), −19,8 $ net de frais pour 0,01 BTC** (−13,8 $ brut, ~5,9 $ de frais). 8 trades sur 10 sont des ventes. Rejeu sur les chemins suivis : stop ×1 / ×1,5 / ×2 et cible ×0,5 / ×1 / ×1,5 ; tout est négatif, le moins mauvais est cible ×0,5 avec stop ×1,5 (6 gagnants, −3,1 $). Moins de 20 trades et j18 déjà perdant en backtest : **aucun changement**.
