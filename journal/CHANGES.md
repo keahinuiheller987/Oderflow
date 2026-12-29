@@ -68,7 +68,9 @@ Chaque changement de règle remet les statistiques à zéro (l'ancien journal es
 
   Limites : signal rare (≈ 2 par mois en moyenne, **aucun tant que le prix est sous sa moyenne 50 jours**, ce qui est le cas le 28/12 : BTC ≈ 48 600, moyenne ≈ 55 450, écart du flux 0,85) ; réussite proche de 55 %, pas plus ; l'avantage moyen a baissé depuis 2023 en points de base mais reste positif.
 
-## Pistes en cours (mis à jour le 28/12, 8h30 heure de Tahiti)
+- **j20 (29/12)** — Correctif du scénario 6, **mêmes règles, statistiques conservées** (pas de remise à zéro : aucun trade j19 encore). (1) En direct, la bougie moyenne qui fixe le stop (10) et la cible (15) est maintenant prise sur les 14 dernières klines Binance, et non plus sur les bougies que le journal a reconstruites : après un redémarrage (le 29/12 vers 7 h à Tahiti), il n'en avait que 3. (2) Si Binance refuse la requête ou n'a pas encore publié la bougie, le journal réessaie jusqu'à 6 fois (20 s, 40 s, 60 s…) au lieu d'abandonner jusqu'à la clôture suivante. Le 29/12, la première clôture après le redémarrage n'avait pas été calculée ; la suivante l'a été (écart du flux −0,3, prix sous la moyenne 50 jours). Le backtest n'est pas modifié.
+
+## Pistes en cours (mis à jour le 29/12, 8h heure de Tahiti)
 
 - **En direct : j19 = scénario 6 seul.** Le journal ne prendra rien tant que BTC reste sous sa moyenne 50 jours : c'est normal, pas une panne (la ligne au-dessus des cartes affiche l'écart du flux et la position du prix par rapport à la moyenne). Le suivi doit compter les sorties à 24 h (« expiré » pour S6) comme gagnantes ou perdantes selon le net.
 - **Données en cache** (IndexedDB `ofj-btc` du navigateur de l'ordi) : `kl|BTCUSDT|15m`, `kl|ETHUSDT|15m`, `kl|SOLUSDT|15m`, `kl|BNBUSDT|15m`, `kl|XRPUSDT|15m` (2020 → 27/12/2026, lignes [début, o, h, l, c, volume, volume acheteur, nb trades]) ; `mt|BTCUSDT` (métriques 5 min 2022–2026) ; aggTrades BTC mi-février → 25/12/2026. Les klines suffisent pour tout signal basé sur le delta par bougie : tester d'abord là (quelques secondes sur 7 ans), le moteur seulement ensuite.
@@ -78,10 +80,20 @@ Chaque changement de règle remet les statistiques à zéro (l'ancien journal es
   - filtres de contexte sur les trades S6 (OI 24 h en hausse/baisse, hausse de prix 24 h forte/faible, ratios long/short, séance US) : aucun ne relève la réussite chaque année ; « OI en baisse » (rachats de vendeurs) 61 % sur 54 trades mais 50 % en 2026 : à revoir avec plus de trades ;
   - vente miroir (flux vendeur 24 h ≥ 2 écarts-types, prix sous la moyenne 50 ou 75 jours, financement de nuit encaissé) : 6 années sur 7 positives à 24–48 h, mais réussite 47–50 %, 2023 négatif, et seuil 2,5 pire que 2 (pas de progression régulière) : trop fragile, non retenue ;
   - **financement Binance (fundingRate, 2020–2026, en cache `fr|BTCUSDT`)** : achat quand la moyenne 3 jours du financement est négative, sortie à 1 ou 3 jours, avec ou sans filtre de tendance : positif 2020–2024 mais **perdant en 2025 et/ou 2026 dans toutes les variantes**. Rejeté.
+- **Testé le 29/12 (klines BTC 2020–2026, financement Capital.com compris, rejeu S6 retrouvé : 154 trades, 54 %, +433 $)** — aucun signal pour les marchés sous leur moyenne 50 jours ne tient :
+  - achat sur capitulation (flux vendeur 24 h ≤ −2 écarts-types) sous la moyenne : −325 $ à −516 $, perdant 6 à 7 années sur 7 ; au-dessus de la moyenne : ≈ 0 ;
+  - vente quand le flux est acheteur sous la moyenne (rebond qui échoue) : −222 $ à +75 $, 4 à 5 années négatives ;
+  - S6 sous la moyenne 50 jours mais au-dessus d'une moyenne 5, 10 ou 20 jours, ou seuil 2,5–3 : tous négatifs, 2026 le pire (−72 à −125 $) ;
+  - vente miroir revue (moyenne 30/50/75 jours, seuil 1,5/2/2,5) : 46–50 % de réussite et **le résultat baisse quand le seuil monte** : c'est un effet de tendance, pas de flux. Toujours rejetée ;
+  - divergence flux/prix (écart du flux − écart du rendement 24 h ≥ 2 à 3) : 57–69 % de réussite et positif 2020–2025, mais **2026 perd dans presque toutes les variantes** et sous la moyenne 50 jours rien ne reste : même phénomène que S6, pas un signal pour la baisse ;
+  - fenêtres de flux 12 h, 3 jours, 7 jours : seul « flux acheteur + prix au-dessus de la moyenne » est régulier (12 h : 295 trades, 51 %, +32 pb, 6 années sur 7 ; 3 jours : 72 trades, 63 %, +163 pb, 5 sur 7), ce qui confirme S6 sans le dépasser ;
+  - taille moyenne des trades sur 24 h (volume ÷ nombre de trades, z-score 30 jours) : sous la moyenne 50 jours, aucun réglage régulier. En filtre de S6, « taille ≥ 1 écart-type » donne 56 trades, 61 %, +89 pb, positif 7 années sur 7, **mais** « taille < 0 » fait mieux que « taille ≥ 0 » : pas de progression régulière, non retenu (à revoir s'il se confirme) ;
+  - taille de position selon la force de S6 : pas de lien régulier entre l'écart du flux (2 → 3+) et le gain ; on garde une taille fixe.
+- **Coûts Capital.com vérifiés (29/12, page BTC/USD)** : spread 50 $ (≈ 0,10 % aller-retour à 48 000 $, donc 0,05–0,06 %/côté comme supposé), financement de nuit −0,0616 % par jour à l'achat, +0,0137 % à la vente.
 - **À tester ensuite** :
-  1. compléter S6 : taille de position selon la force du z-score ; réexaminer le filtre « OI en baisse » quand il y aura plus de recul ;
+  1. compléter S6 : réexaminer les filtres « OI en baisse » et « taille moyenne des trades ≥ 1 » quand il y aura plus de recul ;
   2. un deuxième signal pour les marchés sous leur moyenne 50 jours (le journal est à l'arrêt en tendance baissière) : par exemple flux vendeur 24 h + prix sous la moyenne en vente, déjà faible ; chercher autre chose (financement Binance extrême, `fundingRate` mensuel dans data.binance.vision) ;
-  3. vérifier le spread réel de Capital.com sur BTC/USD aux heures des signaux ;
+  3. ~~spread Capital.com~~ (fait le 29/12) ; reste à voir s'il s'élargit la nuit ou le week-end ;
   4. confirmer en direct : il faudra des mois pour avoir 30 trades S6 ; juger sur le backtest d'abord, le direct ensuite.
 
 ## Suivi quotidien

@@ -311,10 +311,14 @@ function closeBar(b){setTimeout(saveState,0);
   // Scénario 6 (option S.s6) : flux acheteur sur 24 h. Le delta des 96 dernières bougies, rapporté au volume, est au moins s6th (2) écarts-types
   // au-dessus de sa moyenne des 30 derniers jours, et le prix est au-dessus de sa moyenne des 50 derniers jours : achat, stop 10 bougies moyennes,
   // cible 15, sortie au marché au bout de 24 h. En direct, l'historique (bougies Binance avec volume acheteur) est relu à chaque clôture.
-  if(S.s6){const rb=E.bars.slice(-14),atr=rb.reduce((x,y)=>x+y.h-y.l,0)/Math.max(1,rb.length),h=new Date(b.t).getUTCHours(),sess=h<7?'asie':h<13?'europe':h<21?'us':'nuit';
-    const go=A=>{const r=s6sig(A);E.s6z=r?Math.round(r.z*100)/100:null;E.s6up=r?r.up:null;if(r&&r.ok&&atr>0){const e=E.lastP||b.c,z={kind:'flux',lo:b.c,hi:b.c,t:b.t};idea('S6',z,1,e,e-(S.s6sl||10)*atr,b.t,{al:true,ds:false,se:sess,ab:false},(S.s6tp||15)*atr)}};
+  if(S.s6){const rb=E.bars.slice(-14),atr0=rb.reduce((x,y)=>x+y.h-y.l,0)/Math.max(1,rb.length),h=new Date(b.t).getUTCHours(),sess=h<7?'asie':h<13?'europe':h<21?'us':'nuit';
+    const go=A=>{const r=s6sig(A);E.s6z=r?Math.round(r.z*100)/100:null;E.s6up=r?r.up:null;E.s6at=Date.now();
+      // bougie moyenne : en direct, prise sur les 14 dernières klines (après un redémarrage, le journal n'a parfois que quelques bougies)
+      const kb=A.slice(-14),atr=kb.length===14&&kb[0].length>5?kb.reduce((x,y)=>x+y[4]-y[5],0)/14:atr0;if(r&&r.ok&&atr>0){const e=E.lastP||b.c,z={kind:'flux',lo:b.c,hi:b.c,t:b.t};idea('S6',z,1,e,e-(S.s6sl||10)*atr,b.t,{al:true,ds:false,se:sess,ab:false},(S.s6tp||15)*atr)}};
     if(BT){const H6=E.h6||(E.h6=(parent.S6SEED||[]).filter(r=>r[0]<b.t).slice(-6000));H6.push([b.t,b.c,b.buy,b.buy+b.sell]);if(H6.length>6000)H6.splice(0,H6.length-6000);go(H6)}
-    else if(Date.now()-b.t<2*TF[S.tf]+120e3)k6sync().then(A=>{if(A&&A.length&&A[A.length-1][0]===b.t)go(A)})}
+    else if(Date.now()-b.t<2*TF[S.tf]+120e3){const bt0=b.t,E0=E;let k=0;
+      // Binance peut refuser ou ne pas avoir encore publié la bougie : nouvel essai après 20 s, 40 s, 60 s…
+      const tryk=()=>{k6at=0;k6sync().then(A=>{if(E!==E0)return;if(A&&A.length&&A[A.length-1][0]===bt0)go(A);else if(++k<6)setTimeout(tryk,20e3*k)})};k6sync().then(A=>{if(A&&A.length&&A[A.length-1][0]===bt0)go(A);else setTimeout(tryk,20e3)})}}
   // nouvelles zones
   F.zs.forEach(z=>addZone({kind:'si',side:z.side,lo:(z.lo-.5)*st,hi:(z.hi+.5)*st,t:b.t}));
   if(F.poc!==null)addZone({kind:'np',lo:F.poc*st-st/2,hi:F.poc*st+st/2,t:b.t});
@@ -334,7 +338,7 @@ let k6at=0,k6A=null;
 async function k6sync(){if(BT||S.ex!=='binancef')return null;if(k6A&&Date.now()-k6at<60e3)return k6A;
   try{const u='https://fapi.binance.com/fapi/v1/klines?symbol='+S.sym+'&interval='+S.tf+'&limit=1500';let end=null,out=[];
     for(let p=0;p<4;p++){const j=await (await fetch(u+(end?'&endTime='+end:''))).json();if(!Array.isArray(j)||!j.length)break;out=j.concat(out);end=+j[0][0]-1}
-    const now=Date.now(),seen=new Set(),A=[];for(const k of out){const t=+k[0];if(seen.has(t)||+k[6]>=now)continue;seen.add(t);A.push([t,+k[4],+k[9],+k[5]])}
+    const now=Date.now(),seen=new Set(),A=[];for(const k of out){const t=+k[0];if(seen.has(t)||+k[6]>=now)continue;seen.add(t);A.push([t,+k[4],+k[9],+k[5],+k[2],+k[3]])}
     A.sort((a,b)=>a[0]-b[0]);k6A=A;k6at=Date.now();return A}catch(e){return null}}
 function onPrice(t,p){
   const st=step();
@@ -553,7 +557,7 @@ $('clr').onclick=()=>{if(!confirm('Effacer tout le journal ?'))return;J=[];store
 // surveillance même quand la fenêtre n'est pas au premier plan : 45 s sans trade, ou une bougie en retard, et on rattrape
 if(!BT)setInterval(()=>{const lb=E&&E.bars[E.bars.length-1],late=lb&&Date.now()-lb.t>2*TF[S.tf]+60e3;if(!E.cu&&(Date.now()-lastMsg>45000||late)||E.cu&&Date.now()-lastMsg>45000){lastMsg=Date.now();resume()}},5000);
 if(!BT)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastMsg>10000){lastMsg=Date.now();resume()}});
-const VER='j19';
+const VER='j20';
 if(!BT)setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(j\d+)'/);if(m&&m[1]!==VER)location.replace(location.pathname+'?v='+m[1])}catch(e){}},120000);
 if(BT){reset();window.__bt={feed,get E(){return E},get J(){return J}}}else{reset();syncUI();start();loop()}
 }
