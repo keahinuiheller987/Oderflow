@@ -41,7 +41,7 @@ button{min-width:38px;cursor:pointer}header.col .grp{display:none}button.on{back
 {
 const $=id=>document.getElementById(id);
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
-const S=Object.assign({sym:'BTCUSDT',spd:1,zoom:3,con:1,bub:{},bin:{}},load('liq-set',{}));
+const S=Object.assign({sym:'BTCUSDT',spd:1,zoom:3,con:1.8,bub:{},bin:{}},load('liq-set',{}));
 const save=()=>{try{localStorage.setItem('liq-set',JSON.stringify(S))}catch(e){}};
 const BINS={BTCUSDT:[1,5,10,25,50],ETHUSDT:[0.1,0.5,1,2.5,5],SOLUSDT:[0.01,0.05,0.1,0.25],XRPUSDT:[0.0001,0.0005,0.001,0.005],BNBUSDT:[0.1,0.5,1,2.5],DOGEUSDT:[0.00001,0.00005,0.0001,0.0005]};
 const BUBS={BTCUSDT:[0.5,1,2,5,10],ETHUSDT:[5,10,25,50,100],SOLUSDT:[50,100,250,500,1000],XRPUSDT:[5e3,1e4,2.5e4,5e4,1e5],BNBUSDT:[5,10,25,50,100],DOGEUSDT:[5e4,1e5,2.5e5,5e5,1e6]};
