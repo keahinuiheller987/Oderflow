@@ -19,7 +19,7 @@ body{padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-a
 header{padding-top:calc(8px + env(safe-area-inset-top))!important}
 header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;background:var(--pan);border-bottom:1px solid var(--line)}
 #top{position:sticky;top:0;z-index:3}
-header.col>*:not(#st):not(#cfg):not(#sum):not(#live){display:none}
+header.col>*:not(#st):not(#cfg):not(#sum):not(#live):not(#liq){display:none}
 #sum{display:none;font-size:14px;color:var(--ink);font-weight:600}header.col #sum{display:inline}
 select,button{font:inherit;font-size:16px;color:var(--ink);background:#1a222d;border:1px solid var(--line);border-radius:8px;height:40px;padding:0 8px}
 button{min-width:40px;cursor:pointer}
@@ -59,6 +59,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--cvd);outline-o
     </select></div>
   <div class="grp" id="tg"><span>Niveaux</span><button data-k="si">Déséq.</button><button data-k="np">POC nus</button><button data-k="hvn">HVN</button><button data-k="abs">Absorp.</button><button data-k="liq" title="Liquidations (Binance Futures, Bybit)">Liquid.</button></div>
   <button id="live">Direct</button>
+  <a id="liq" href="liquidite/" style="font-size:15px;color:var(--ink);background:#1a222d;border:1px solid var(--line);border-radius:8px;height:40px;padding:0 10px;display:inline-flex;align-items:center;text-decoration:none">Liquidité</a>
   <span id="sum"></span>
   <button id="cfg" aria-label="Replier ou déplier les réglages">Réglages ▴</button>
   <div id="st"><i id="dot"></i><span id="stt">…</span></div>
@@ -626,7 +627,7 @@ mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',()=
 new ResizeObserver(()=>{dirty=true}).observe(mc);
 setInterval(saveNow,5000);
 /* mise à jour automatique : recharge la page quand une nouvelle version est en ligne */
-const VER='v19';
+const VER='v20';
 setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='(v\d+)'/);if(m&&m[1]!==VER){saveNow();location.replace(location.pathname+'?v='+m[1].slice(1))}}catch(e){}},120000);
 /* relance si le flux se fige (page mise en arrière-plan, réseau coupé) */
 const stale=()=>curKey&&Date.now()-lastMsg>30000;
